@@ -295,7 +295,7 @@ Cursor 규칙도 만든다. 설치
 | **Scutum** | 라이브러리: Arrow 데이터 계약과 파일 잠금 (Pugio가 사용) | `de-scutum` | beta |
 | **Scorpio** | 라이브러리: freshness 판정과 스트림 상태 (`status` 명령들이 사용) | `de-scorpio` | beta |
 | **Spatha** | 라이브러리: 의존성·신호·우선순위·실행 window로 지금 실행할 태스크를 고른다. 스케줄러 데몬은 없다 | `spatha` | beta |
-| **Hasta** | 스트리밍: cursor API 폴링 마이크로배치, Postgres outbox CDC | `de-hasta` | beta |
+| **Hasta** | 스트리밍: cursor API·Kafka/Redpanda 토픽 마이크로배치, Postgres outbox CDC | `de-hasta` | beta |
 | **Ballista** | Gladius 변환을 Spark/Kubernetes에서 실행하고 Iceberg에 커밋 | `de-ballista` | beta |
 | **Aquila** | SQLite 파일 하나로 된 카탈로그: 데이터셋, 스키마 이력, lineage(`arsenal dataset` 게시 포함), 계약, 태그 | `de-aquila` | preview |
 | **Augur** | 자연어 질문을 SQL로. eval 하네스 포함. Claude·OpenAI·로컬 모델 | `de-augur` | experimental |

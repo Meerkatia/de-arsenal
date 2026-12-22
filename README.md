@@ -312,7 +312,7 @@ and they exchange data only as Parquet files.
 | **Scutum** | Library: Arrow data contracts and a file lock (used by Pugio) | `de-scutum` | beta |
 | **Scorpio** | Library: freshness checks and stream health (used by `status` commands) | `de-scorpio` | beta |
 | **Spatha** | Library: pick runnable tasks from dependencies, signals, priority and time windows. No scheduler daemon | `spatha` | beta |
-| **Hasta** | Streaming: polling microbatches from a cursor API, Postgres outbox CDC | `de-hasta` | beta |
+| **Hasta** | Streaming: microbatches from a cursor API or a Kafka/Redpanda topic, Postgres outbox CDC | `de-hasta` | beta |
 | **Ballista** | Runs a Gladius transform on Spark/Kubernetes and commits to Iceberg | `de-ballista` | beta |
 | **Aquila** | Catalog in one SQLite file: datasets, schema history, lineage (including `arsenal dataset` publications), contracts, tags | `de-aquila` | preview |
 | **Augur** | Natural-language questions to SQL, with an eval harness; Claude, OpenAI or a local model | `de-augur` | experimental |

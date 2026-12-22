@@ -13,6 +13,16 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Hasta: `kafka` source** for Kafka and Redpanda topics (`pip install "de-hasta[kafka]"`).
+  Offsets live in the stream checkpoint, not a consumer group, and advance only after the
+  sink write. A batch that was written but not committed is re-read over exactly its
+  recorded offsets, so it keeps its identity. Offsets removed by retention fail the poll
+  with the missing range. Example spec and a synthetic order producer in
+  `examples/hasta/`. Kafka is no longer listed as out of scope in
+  [docs/08-limits.md](docs/08-limits.md); database-log CDC still is.
+
 ## [1.5.2] - 2026-12-14
 
 No command, option or output format changed. The repository moved to the GitHub
