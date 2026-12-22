@@ -21,6 +21,13 @@ Before 1.0.0, the minor was the breaking axis.
 
 ### Added
 
+- **Hasta: `kafka` source** for Kafka and Redpanda topics (`pip install "de-hasta[kafka]"`).
+  Offsets live in the stream checkpoint, not a consumer group, and advance only after the
+  sink write. A batch that was written but not committed is re-read over exactly its
+  recorded offsets, so it keeps its identity. Offsets removed by retention fail the poll
+  with the missing range. Example spec and a synthetic order producer in
+  `examples/hasta/`. Kafka is no longer listed as out of scope in
+  [docs/08-limits.md](docs/08-limits.md); database-log CDC still is.
 - **Ballista local lab** (`packages/ballista/lab/lab.sh up|run|down`): kind, MinIO, an Iceberg
   REST catalog and Spark on Kubernetes on one machine. `run <scale factor>` generates TPC-H
   `lineitem`, runs one transform on DuckDB and on Spark, and checks that TPC-H Q1 over both
