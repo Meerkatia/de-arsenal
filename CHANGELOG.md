@@ -13,6 +13,12 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ballista:** the Spark worker image now includes `hadoop-aws` 3.3.4 and the matching AWS
+  SDK bundle. Without them a run with an `s3://` Parquet input failed in the driver because
+  Spark had no S3A filesystem; only Iceberg inputs worked.
+
 ### Added
 
 - **Hasta: `kafka` source** for Kafka and Redpanda topics (`pip install "de-hasta[kafka]"`).
@@ -22,6 +28,11 @@ Before 1.0.0, the minor was the breaking axis.
   with the missing range. Example spec and a synthetic order producer in
   `examples/hasta/`. Kafka is no longer listed as out of scope in
   [docs/08-limits.md](docs/08-limits.md); database-log CDC still is.
+- **Ballista local lab** (`packages/ballista/lab/lab.sh up|run|down`): kind, MinIO, an Iceberg
+  REST catalog and Spark on Kubernetes on one machine. `run <scale factor>` generates TPC-H
+  `lineitem`, runs one transform on DuckDB and on Spark, and checks that TPC-H Q1 over both
+  outputs is identical. The nightly `ballista-e2e` workflow runs it at SF0.1.
+  See [docs/local-lab.md](docs/local-lab.md).
 
 ## [1.5.2] - 2026-12-14
 

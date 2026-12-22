@@ -400,7 +400,10 @@ aquila search orders
 ```
 
 Ballista needs a Kubernetes cluster, object storage and an Iceberg catalog; its setup is
-in [packages/ballista/README.md](packages/ballista/README.md).
+in [packages/ballista/README.md](packages/ballista/README.md). To try it on one machine,
+`packages/ballista/lab/lab.sh up` starts kind, MinIO, an Iceberg catalog and Spark, and
+`lab.sh run 10` pushes 60M TPC-H rows through DuckDB and Spark and compares the answers
+([docs/local-lab.md](docs/local-lab.md)).
 
 To run a project on a schedule (cron, GitHub Actions, containers), start from
 [examples/deploy](examples/deploy).
@@ -475,6 +478,7 @@ was verified are in [docs/real-data.md](docs/real-data.md).
 | [docs/security-model.md](docs/security-model.md) | What can leave the machine on each path, how columns are classified, limits |
 | [docs/real-data.md](docs/real-data.md) | The eight real-data experiments, the bugs they found, how each sink was verified |
 | [docs/11-real-data-experiments.md](docs/11-real-data-experiments.md) · [experiments/](experiments/real-data/README.md) | Results on real APIs and data (GitHub, GitLab, airports CSV, NYC taxi), bugs found, limits confirmed |
+| [docs/local-lab.md](docs/local-lab.md) | One-machine lab: kind + MinIO + Iceberg + Spark on Kubernetes over TPC-H, DuckDB vs Spark answers and timings |
 | [examples/real-world/](examples/real-world/) | Specs for GitHub, Notion, Slack, Stripe and data.go.kr; the Cloudflare D1 snapshot exporter |
 | [examples/deploy/](examples/deploy/README.md) | Running on a schedule with cron, GitHub Actions or a container |
 | [CHANGELOG.md](CHANGELOG.md) · [upgrade to 0.9](docs/upgrade-0.9.md) | What changed and how to upgrade |
