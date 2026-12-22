@@ -178,6 +178,10 @@ preflight에서 거부된다.
 - **맞추지 못한 것:** `derive`/`filter` 표현식 **안의** `CAST(... AS INTEGER)`는 문자열 그대로
   각 엔진에 전달되므로 Spark에서는 절사된다. 실수→정수 변환은 `cast` 단계로 하라.
 - `dedup`은 두 엔진 모두 키당 **임의의** 행을 남긴다. 키 외 컬럼이 다른 중복은 결과가 엔진마다 다를 수 있다.
+- **decimal 결과 폭이 다르다.** `DECIMAL(15,2)` 컬럼끼리 곱한 `derive` 결과가 DuckDB에서는
+  `DECIMAL(18,4)`, Spark에서는 `DECIMAL(32,4)`가 된다(세 번 곱하면 `DECIMAL(18,6)` 대 `DECIMAL(38,6)`).
+  값은 같다. TPC-H SF10 6,000만 행에서 Q1 합계가 두 엔진 모두 끝자리까지 일치했다
+  ([local-lab.ko.md](local-lab.ko.md)). 출력 스키마를 고정해야 하면 `cast` 단계로 폭을 지정하라.
 
 ## Aquila 카탈로그의 보장과 한계 (0.5 preview)
 
