@@ -382,7 +382,9 @@ aquila search orders
 ```
 
 Ballista는 Kubernetes 클러스터, 객체 스토리지, Iceberg 카탈로그가 있어야 한다. 준비 방법은
-[packages/ballista/README.md](packages/ballista/README.md)에 있다.
+[packages/ballista/README.md](packages/ballista/README.md)에 있다. 한 대에서 먼저 해 보려면
+`packages/ballista/lab/lab.sh up`이 kind, MinIO, Iceberg 카탈로그, Spark를 띄우고, `lab.sh run 10`이
+TPC-H 6,000만 행을 DuckDB와 Spark에 각각 통과시켜 답을 비교한다([docs/local-lab.ko.md](docs/local-lab.ko.md)).
 
 주기적으로 실행하려면(cron, GitHub Actions, 컨테이너) [examples/deploy](examples/deploy)에서
 시작한다.
@@ -450,6 +452,7 @@ Ballista는 Kubernetes 클러스터, 객체 스토리지, Iceberg 카탈로그�
 | [docs/security-model.ko.md](docs/security-model.ko.md) | 경로별로 밖으로 나갈 수 있는 것, 컬럼 분류 방법, 한계 |
 | [docs/real-data.ko.md](docs/real-data.ko.md) | 실데이터 실험 8개, 거기서 찾은 버그, sink별 검증 수준 |
 | [docs/11-real-data-experiments.md](docs/11-real-data-experiments.md) · [experiments/](experiments/real-data/README.md) | 실제 API·데이터(GitHub, GitLab, 공항 CSV, NYC 택시) 실험 결과, 찾은 버그와 확인한 한계 |
+| [docs/local-lab.ko.md](docs/local-lab.ko.md) | PC 한 대 랩: kind + MinIO + Iceberg + Spark on Kubernetes로 TPC-H를 돌려 DuckDB와 답·시간 비교 |
 | [examples/real-world/](examples/real-world/) | GitHub, Notion, Slack, Stripe, 공공데이터포털 수집 스펙과 Cloudflare D1 스냅샷 내보내기 |
 | [examples/deploy/](examples/deploy/README.md) | cron, GitHub Actions, 컨테이너로 주기 실행 |
 | [CHANGELOG.md](CHANGELOG.md) · [0.9 업그레이드](docs/upgrade-0.9.md) | 변경 내역과 업그레이드 방법 |

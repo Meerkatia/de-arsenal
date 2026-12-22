@@ -13,6 +13,20 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Ballista:** the Spark worker image now includes `hadoop-aws` 3.3.4 and the matching AWS
+  SDK bundle. Without them a run with an `s3://` Parquet input failed in the driver because
+  Spark had no S3A filesystem; only Iceberg inputs worked.
+
+### Added
+
+- **Ballista local lab** (`packages/ballista/lab/lab.sh up|run|down`): kind, MinIO, an Iceberg
+  REST catalog and Spark on Kubernetes on one machine. `run <scale factor>` generates TPC-H
+  `lineitem`, runs one transform on DuckDB and on Spark, and checks that TPC-H Q1 over both
+  outputs is identical. The nightly `ballista-e2e` workflow runs it at SF0.1.
+  See [docs/local-lab.md](docs/local-lab.md).
+
 ## [1.5.2] - 2026-12-14
 
 No command, option or output format changed. The repository moved to the GitHub
