@@ -279,5 +279,5 @@ case "${1:-}" in
   all) cmd_all ;;
   down) "${COMPOSE[@]}" down ;;
   clean) "${COMPOSE[@]}" down -v; rm -rf "$LAB_STATE_DIR" ;;
-  *) sed -n '2,24p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
