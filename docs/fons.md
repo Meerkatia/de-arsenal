@@ -98,5 +98,11 @@ DuckDB pulls the rows it needs; this is not "inside the warehouse" in the sense 
   query is refused by fons). Read such a source through fons (`fons pull`, `fons sql`), or
   register a separate source for pipelines with its own database account. `max_rows` and
   `max_scan_rows` alone do not refuse. A project file cannot drop the global file's policy.
+- The fons audit record (`fons log`) holds only what runs through the fons binary.
+  `libra --source` on a snowflake or spark source runs each query as `fons pull`, so it is
+  recorded. On every other kind libra connects with its own driver, and pugio, `pugio
+  transfer` and `dataset --postgres-source` always do, so fons never sees those queries. Keep
+  the warehouse's own query history (for example Redshift's `STL_QUERY`) if you need a
+  record of them.
 - de-arsenal reads `sources.yaml`; it never writes it. fons is required at run time only for
   `libra --source` on a snowflake or spark source.

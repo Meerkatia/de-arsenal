@@ -107,3 +107,15 @@ def test_driver_message_with_the_dsn_is_redacted(
     with pytest.raises(FatalError, match="could not connect") as caught:
         FonsEngine("shop")
     assert "hunter2-secret" not in str(caught.value)
+
+
+def test_source_help_names_every_kind_libra_runs() -> None:
+    """`libra diff --help` once listed only the DuckDB-attached kinds."""
+    import typer.main
+
+    from arsenal_core.fons import DATABASE_KINDS, PLUGIN_KINDS
+
+    command = typer.main.get_command(app).commands["diff"]
+    (option,) = [p for p in command.params if p.name == "source"]
+    for kind in DATABASE_KINDS + PLUGIN_KINDS:
+        assert kind in option.help
