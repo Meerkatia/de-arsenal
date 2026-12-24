@@ -110,11 +110,18 @@ def test_driver_message_with_the_dsn_is_redacted(
 
 
 def test_source_help_names_every_kind_libra_runs() -> None:
-    """`libra diff --help` once listed only the DuckDB-attached kinds."""
+    """`libra diff --help` once listed only the DuckDB-attached kinds.
+
+    Reads the option's help from the command rather than the rendered output, which Rich
+    colours (and splits with escape codes) on CI.
+    """
+    from typing import Any
+
+    import typer.main
+
     from arsenal_core.fons import DATABASE_KINDS, PLUGIN_KINDS
 
-    result = runner.invoke(app, ["diff", "--help"], env={"COLUMNS": "400", "NO_COLOR": "1"})
-    assert result.exit_code == 0, result.output
-    line = next(row for row in result.output.splitlines() if "--source" in row)
+    group: Any = typer.main.get_command(app)
+    option: Any = next(p for p in group.commands["diff"].params if p.name == "source")
     for kind in DATABASE_KINDS + PLUGIN_KINDS:
-        assert kind in line
+        assert kind in option.help
