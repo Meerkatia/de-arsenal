@@ -30,7 +30,7 @@
 
 ## 실행
 
-Docker(Compose 포함), [uv](https://docs.astral.sh/uv/), 이 저장소 체크아웃, 그리고 `iceberg` 종류와 `fons-spark` 플러그인이 있는 fons가 `PATH`에 있어야 합니다(또는 `FONS=/path/to/fons`).
+Docker(Compose 포함), [uv](https://docs.astral.sh/uv/), 이 저장소 체크아웃, 그리고 fons 0.7.0 이상(`iceberg` 종류)과 `fons-spark` 플러그인이 `PATH`에 있어야 합니다(또는 `FONS=/path/to/fons`).
 
 ```bash
 cd examples/streaming-lab
