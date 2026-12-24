@@ -30,6 +30,7 @@ classifiers = [
 [project.optional-dependencies]
 postgres = ["psycopg[binary]>=3.1"]
 kafka = ["confluent-kafka>=2.4"]
+iceberg = ["pugio[iceberg]>=1.6,<1.7"]
 
 [project.scripts]
 hasta = "hasta.cli:app"
