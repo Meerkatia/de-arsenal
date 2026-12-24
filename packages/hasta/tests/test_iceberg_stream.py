@@ -170,3 +170,31 @@ def test_outbox_cannot_write_to_iceberg(tmp_path: Path) -> None:
     }
     with pytest.raises(ValidationError, match="duckdb or postgres"):
         StreamSpec.model_validate(raw)
+
+
+def test_a_field_null_in_a_whole_batch_keeps_its_type(tmp_path: Path) -> None:
+    # JSON decoding types each batch on its own: lat is a double in the first batch and Arrow
+    # `null` in a batch where every station lacks it. Neither drift nor a contract breach.
+    raw = iceberg_spec(tmp_path).model_dump(mode="json", by_alias=True)
+    raw["schema_drift"] = "block"
+    raw["contract"] = {
+        "on_violation": "block",
+        "allow_extra": True,
+        "columns": [{"name": "bikes", "type": "int64", "nullable": True}],
+    }
+    spec = StreamSpec.model_validate(raw)
+    store = StateStore(tmp_path / "state.db")
+    batches = (
+        pa.table({"id": ["ST-1"], "bikes": pa.array([None], pa.null()), "lat": [37.5]}),
+        pa.table({"id": ["ST-2"], "bikes": [4], "lat": pa.array([None], pa.null())}),
+    )
+    for table in batches:
+        runner = StreamRunner(spec, source=Source(table, exhausted=False), store=store)
+        try:
+            assert runner.run_once().committed == 1
+        finally:
+            runner.close()
+    assert [(r["id"], r["bikes"], r["lat"]) for r in rows(tmp_path)] == [
+        ("ST-1", None, 37.5),
+        ("ST-2", 4, None),
+    ]

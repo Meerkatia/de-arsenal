@@ -53,7 +53,8 @@ services:
     depends_on:
       minio: {condition: service_healthy}
 
-  # Spark 4 with the Iceberg runtime. Spark Connect listens on 15002 (fons and Libra read
+  # Spark 4 with the Iceberg runtime. Its catalog `lab` is whichever ./lab.sh wrote into
+  # .state/spark-defaults.conf: the local catalog below, or R2 Data Catalog (LAB_CATALOG=r2). Spark Connect listens on 15002 (fons and Libra read
   # through it); ./lab.sh transform runs spark-sql in the same container to write tables.
   spark:
     image: apache/spark:4.0.1
@@ -65,11 +66,9 @@ services:
       AWS_REGION: us-east-1
     ports: ["127.0.0.1:15002:15002"]
     volumes:
-      - ./spark/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
+      - ${LAB_STATE_DIR:-./.state}/spark-defaults.conf:/opt/spark/conf/spark-defaults.conf:ro
       - ./jars:/opt/spark/extra-jars:ro
       - ./sql:/lab/sql:ro
-    depends_on:
-      catalog: {condition: service_started}
 
 volumes:
   redpanda:

@@ -1,34 +1,46 @@
-# Streaming lab: Seoul bike feed to Iceberg, Spark and fons
+# Streaming lab: Seoul public feeds to Iceberg, Spark, fons and Databricks
 
 [한국어](streaming-lab.ko.md)
 
 One command starts a small streaming platform on one machine and checks it end to end:
 
 ```text
-Seoul bike feed ──► Redpanda ──► Hasta ──► Iceberg (REST catalog on MinIO) ──► Spark SQL
- (or --mock)        topic         offsets in its         lab.seoul.bike_status_raw     bike_station_5m
-                    seoul.        checkpoint, one        one snapshot per batch        bike_shortage
-                    bike_status   snapshot per batch            │                          │
-                                                                └──── fons (DuckDB) ◄──────┘
-                                                                      Libra: what a SQL change does
+Seoul feeds ───► Redpanda ──► Hasta ──► Iceberg catalog `lab` ──────────► Spark SQL models
+ bike, commerce,   one topic    offsets in its   local REST catalog on MinIO,   bike_station_5m, bike_shortage,
+ parking           a feed       checkpoint, one  or R2 Data Catalog             commerce_area_10m, commerce_type_10m,
+ (or --mock)                    snapshot a batch       │        │               parking_free_5m
+                                                        │        └─ export.py: a day to Parquet ─► Databricks volume
+                                                        │                                          COPY INTO Delta, same models
+                                                        └──── fons (DuckDB) ◄── Spark ──── Libra on Spark, DuckDB, Databricks
 ```
 
-- **Feed** ([feed.py](../examples/streaming-lab/feed.py)): station status from the Seoul Open
-  Data API (`bikeList`, public data, a key from data.seoul.go.kr), or `--mock` stations that
-  need no network. One JSON message per station per poll, keyed by station.
-- **Hasta** ([stream.yaml](../examples/streaming-lab/stream.yaml)): Kafka source into an
-  Iceberg sink. Offsets live in Hasta's checkpoint; each batch is one Iceberg snapshot tagged
-  with the batch id, so a runner killed after the commit does not append the batch twice.
-- **Spark** ([sql/](../examples/streaming-lab/sql/)): Spark 4 with the Iceberg runtime,
-  catalog `lab`. `bike_station_5m.sql` recomputes 5-minute buckets per station from the raw
-  table; `bike_shortage.sql` keeps stations nearly empty in their latest bucket.
-- **fons**: source `lab` is the same Iceberg catalog (`iceberg+http://...`), source `spark`
-  is Spark Connect. Because the fons source and the Spark catalog share the name `lab`, one
-  SQL file runs in both engines unchanged.
-- **Check** ([check.py](../examples/streaming-lab/check.py)): every topic message is in the
-  raw table exactly once, and Spark's tables equal DuckDB running the same SELECT through fons.
-- **Libra**: `./lab.sh libra` changes the shortage threshold and reports what the change does,
-  once on Spark and once in fons.
+- **Feeds** ([feed.py](../examples/streaming-lab/feed.py)), all public data from the Seoul
+  Open Data Plaza with one key (`SEOUL_API_KEY`), or `--mock` with no network:
+  - `bike`: 따릉이 station status (`bikeList`), one message per station per poll.
+  - `commerce`: 실시간 상권현황 (OA-22385): card payments (Shinhan Card) by business type in
+    the busiest areas, refreshed every 10 minutes. The table to line up with card-benefit
+    categories (café, convenience store, cinema ...).
+  - `parking`: 시영주차장 실시간 주차대수 (OA-21709): free spaces per public car park.
+  `commerce` and `parking` keep the API record whole in a JSON `payload` column; the models
+  pick fields out of it, so a field the provider renames changes a model, never a raw table.
+- **Hasta** ([streams/](../examples/streaming-lab/streams/)): one Kafka-to-Iceberg stream a
+  feed. Offsets live in Hasta's checkpoint; each batch is one Iceberg snapshot tagged with
+  the batch id, so a runner killed after the commit does not append the batch twice.
+- **Catalog**: `LAB_CATALOG=local` (default) runs Apache's REST catalog fixture on MinIO;
+  `LAB_CATALOG=r2` uses Cloudflare R2 Data Catalog (shown as "Basin Catalog" in the
+  dashboard). Hasta, Spark and fons all call the catalog `lab`, so one SQL file runs in
+  Spark and in DuckDB unchanged.
+- **Spark** ([sql/](../examples/streaming-lab/sql/)): Spark 4 with the Iceberg runtime.
+- **fons**: source `lab` is the Iceberg catalog, source `spark` is Spark Connect.
+- **Check** ([check.py](../examples/streaming-lab/check.py)): every topic message is in its
+  raw table exactly once; Spark's bike tables equal DuckDB running the same SELECT through
+  fons; the commerce and parking models, read back by DuckDB, count every raw row once.
+- **Databricks** ([databricks/](../examples/streaming-lab/databricks/)): Free Edition compute
+  cannot reach the internet, so the server pushes. `export.py` writes a day of each raw table
+  to Parquet through fons and uploads it to a Unity Catalog volume (Files API); `run.py`
+  COPY INTOs the files into Delta tables and runs the same model files on a SQL warehouse.
+- **Libra**: `./lab.sh libra` changes the shortage threshold and reports what the change does
+  on Spark, in fons, and on Databricks when its variables are set.
 
 ## Run it
 
@@ -37,23 +49,23 @@ and fons with the `iceberg` kind and the `fons-spark` plugin on `PATH` (or `FONS
 
 ```bash
 cd examples/streaming-lab
-./lab.sh all        # up, mock feed (30 polls x 300 stations), stream, transform, check
+./lab.sh all        # up; each feed mocked: feed (30 polls), stream, transform; then check
 ./lab.sh libra      # what moving the shortage threshold from 2 to 4 bikes does
-./lab.sh sql "select station_id, min_bikes from lab.seoul.bike_shortage order by 2 limit 5"
+./lab.sh sql "select * from lab.seoul.commerce_type_10m order by payments_max desc limit 5"
 ./lab.sh down       # stop (data kept); ./lab.sh clean deletes the volumes too
 ```
 
-Result in a 4 vCPU cloud container, 2026-12-24 (first run, images already pulled):
+Result in a 4 vCPU cloud container, 2026-12-24 (images already pulled):
 
 ```text
-{"polls": 30, "messages": 9000}
-{"committed": 3, "quarantined": 0, ...}
-{"topic_messages": 9000, "raw_rows": 9000, "raw_distinct_offsets": 9000,
+{"bike":     {"topic_messages": 9000, "raw_rows": 9000, "raw_distinct_offsets": 9000},
+ "commerce": {"topic_messages": 180,  "raw_rows": 180,  "raw_distinct_offsets": 180,  "model_readings": 180},
+ "parking":  {"topic_messages": 3600, "raw_rows": 3600, "raw_distinct_offsets": 3600, "model_readings": 3600},
  "bike_station_5m_rows_spark": 1800, "bike_station_5m_rows_duckdb": 1800, "bike_station_5m_same": true,
  "bike_shortage_rows_spark": 94, "bike_shortage_rows_duckdb": 94, "bike_shortage_same": true, "ok": true}
 ```
 
-`./lab.sh all` took 57 s. Idle memory: Spark 570 MB, catalog 215 MB, Redpanda 150 MB, MinIO
+`./lab.sh all` took 2 min 12 s with three feeds (57 s with the bike feed alone). Idle memory: Spark 570 MB, catalog 215 MB, Redpanda 150 MB, MinIO
 75 MB; `./lab.sh transform` starts a second Spark driver (1 GB cap) while it runs. Every image
 has an `arm64` build, so the lab runs on an ARM server (Oracle Ampere) as well as on x86.
 
@@ -64,14 +76,56 @@ the sum. Pin result types in SQL meant to run on more than one engine.
 ## Real Seoul data
 
 ```bash
-export SEOUL_API_KEY=...            # data.seoul.go.kr, 일반 인증키
-./lab.sh feed --real                # every 300 s (about 860 API calls a day)
-./lab.sh stream 1000000             # or run Hasta under a supervisor
+export SEOUL_API_KEY=...                      # data.seoul.go.kr, 일반 인증키
+./lab.sh feed commerce --real --probe         # one call, no Kafka: prints the first record
+./lab.sh feed parking --real --probe
+./lab.sh feed bike --real                     # runs on; one process per feed
+./lab.sh stream bike 1000000                  # or run Hasta under a supervisor
 ```
 
-A plain key allows about 1,000 calls a day; each poll takes about 3 calls (1,000 stations a
-call), hence the 300 s default (`--interval`). The data is public. Do not put personal data
-(app events, locations of users) in this lab's MinIO if the machine or bucket is shared.
+The commerce and parking service names (`citydata_cmrcl`, `GetParkingInfo`) and their field
+names come from the providers' pages, not from a live response: run `--probe` first and fix
+`COMMERCE_API`, `PARKING_API` or the model files if they differ. The portal states 1,000
+calls a day for its real-time subway API and no number we could find for these services:
+check the limit shown for your key. Until it is known, the default intervals (`--interval`
+changes them) keep all three feeds under 1,000 a day together (bike 600 s, commerce 1,800 s for
+6 areas, parking 600 s: about 864 calls). Registering the service in the portal's gallery
+lifts the limit. With a second key in `SEOUL_API_KEY_2`, commerce and parking use it and
+bike gets the first key to itself: bike 300 s, commerce 1,200 s, parking 600 s. The data is public; keep personal data (app events, user locations) out of
+this lab's buckets.
+
+## R2 Data Catalog
+
+Create a catalog in the Cloudflare dashboard (Basin Catalog, or R2 Data Catalog: it makes
+the bucket), then an R2 API token with Admin Read & Write on that bucket.
+
+```bash
+export LAB_CATALOG=r2
+export R2_CATALOG_URI=https://catalog.cloudflarestorage.com/<account-id>/<bucket>
+export R2_WAREHOUSE=<account-id>_<bucket>
+export R2_CATALOG_TOKEN=...        # never in the repo or in sources.yaml
+./lab.sh up                        # Redpanda and Spark only; no MinIO or local catalog
+```
+
+Hasta reads the token from `PYICEBERG_CATALOG__LAB__TOKEN`, fons from `${R2_CATALOG_TOKEN}` at
+query time, and Spark from `.state/spark-defaults.conf` (the directory is mode 700). Data files
+are read with credentials the catalog vends, which carry the token's R2 permissions: give
+readers a read-only token.
+
+## Databricks Free Edition
+
+```bash
+export DATABRICKS_SERVER_HOSTNAME=...  DATABRICKS_HTTP_PATH=/sql/1.0/warehouses/<id>
+export DATABRICKS_TOKEN=...            # the variables Libra's databricks engine reads
+./lab.sh databricks setup              # schema seoul and volume landing in `workspace`
+./lab.sh export --upload               # yesterday (Seoul time); run daily from cron
+./lab.sh databricks load               # COPY INTO: each file is loaded once
+./lab.sh databricks models             # the lab's sql/*.sql on the SQL warehouse
+./lab.sh libra                         # now also on Databricks
+```
+
+Export only finished days: COPY INTO skips a file it has loaded, even if it was re-sent with
+more rows. Written against the Databricks documentation; not yet run on a real workspace.
 
 ## Writing the transforms
 
@@ -85,10 +139,13 @@ call), hence the 300 s default (`--interval`). The data is public. Do not put pe
 
 ## Not covered
 
-- The REST catalog is Apache's test fixture with a SQLite file on a volume: fine for a lab,
-  not for a shared catalog. Point Hasta, Spark and fons at R2 Data Catalog, Polaris or
-  Lakekeeper instead (only the URLs and keys change).
+- The local REST catalog is Apache's test fixture with a SQLite file on a volume: fine for a
+  lab, not for a shared catalog; use `LAB_CATALOG=r2`, or point the clients at Polaris or
+  Lakekeeper.
 - Spark runs in local mode in one container. Spark on Kubernetes is the
   [Ballista lab](local-lab.md).
-- No compaction or snapshot expiry job. A long-running append stream makes many small files;
+- With the local catalog there is no compaction or snapshot expiry job, and a long-running
+  append stream makes many small files. R2 Data Catalog does both when they are turned on;
   expire snapshots only for older batches than a crashed runner could replay.
+- The commerce and parking models are Spark SQL (`get_json_object`); they are not compared
+  with DuckDB, which spells JSON functions differently.

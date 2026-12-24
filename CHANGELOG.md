@@ -24,13 +24,19 @@ Before 1.0.0, the minor was the breaking axis.
 - **Libra:** `--source` takes a fons `iceberg` source (an Iceberg REST catalog; needs a fons with the `iceberg` kind), run
   in fons's DuckDB through `fons pull`. Its policy is applied by fons, so a policy does not
   refuse it.
-- **Streaming lab** (`examples/streaming-lab`, [docs](docs/streaming-lab.md)): Seoul bike feed
-  (or mock) → Redpanda → Hasta → Iceberg REST catalog on MinIO → Spark SQL, then a check through
-  fons that every message landed once and that Spark and DuckDB give the same answer on the same
-  SQL file. `./lab.sh all` runs it in about a minute; images have arm64 builds.
+- **Streaming lab** (`examples/streaming-lab`, [docs](docs/streaming-lab.md)): Seoul public
+  feeds (따릉이, 실시간 상권현황 card payments by business type, 시영주차장 free spaces; or mock)
+  → Redpanda → Hasta → Iceberg (a local REST catalog on MinIO, or R2 Data Catalog with
+  `LAB_CATALOG=r2`) → Spark SQL, then a check through fons that every message landed once and
+  that Spark and DuckDB give the same answer on the same SQL file. `./lab.sh export` and
+  `./lab.sh databricks` push a day to a Databricks volume and build the same models in Delta
+  (written against the docs, not yet run on a workspace). Images have arm64 builds.
 
 ### Fixed
 
+- **Hasta:** a JSON field that is null in every message of a batch no longer fails the batch.
+  It decoded as Arrow `null`, which the contract read as a type mismatch and schema-drift
+  checks as a changed column; it now takes the contract's type, else the last batch's.
 - **Libra:** `libra diff --help` now lists every fons kind `--source` runs on (postgres,
   mysql, sqlite, duckdb, redshift, trino, presto, snowflake, spark). It named only the first
   four, though Redshift, Trino, Presto, Snowflake and Spark were already supported.

@@ -1,20 +1,42 @@
-"""Seoul public bike (따릉이) station status into a Redpanda topic, for the streaming lab.
+"""Seoul public data into Redpanda topics, for the streaming lab.
 
-    uv run --with confluent-kafka python examples/streaming-lab/feed.py --mock --polls 12
-    SEOUL_API_KEY=... uv run --with confluent-kafka python examples/streaming-lab/feed.py
+    ./lab.sh feed bike --mock --polls 30          # what lab.sh runs (uv run ... feed.py bike ...)
+    SEOUL_API_KEY=... ./lab.sh feed bike
+    SEOUL_API_KEY=... ./lab.sh feed commerce --areas 강남역,홍대 관광특구,명동 관광특구
+    SEOUL_API_KEY=... ./lab.sh feed parking
 
-Each poll reads every station once and writes one JSON message per station:
-station_id, station_name, racks, bikes, lat, lon, observed_at_ms, feed.
+Feeds, chosen to sit next to Picca's card benefits (all public data; nothing personal):
 
-- Real mode calls the Seoul Open Data API (`bikeList`, 1,000 stations a call, about 3 calls
-  a poll). A plain key allows about 1,000 calls a day, so the default interval is 300 s
-  (288 polls, about 860 calls a day). Public data only: nothing here is personal.
-- `--mock` makes up the same shape for a fixed set of stations, with bikes drifting from poll
-  to poll, and does not touch the network. `--polls N` stops after N polls; mock polls are
+- `bike` -> topic seoul.bike_status. Every 따릉이 station once a poll: station_id,
+  station_name, racks, bikes, lat, lon, observed_at_ms, feed.
+- `commerce` -> topic seoul.commerce_status. 서울시 실시간 상권현황 (OA-22385): card payments
+  (Shinhan Card, Korean cardholders) by business type in each area named in --areas,
+  refreshed every 10 minutes from the 10 minutes ending 15 minutes earlier. One call per area.
+- `parking` -> topic seoul.parking_status. 서울시 시영주차장 실시간 주차대수 (OA-21709):
+  free spaces per public car park, refreshed about every 5 minutes. 1,000 car parks a call.
+
+`commerce` and `parking` carry each API record whole, as a JSON string in `payload` (plus
+area or parking_id, observed_at_ms and feed). Their service and field names were read from
+the providers' pages and third-party code, not from a live response (the cloud cannot reach
+data.seoul.go.kr), so the raw tables keep the record as sent and the SQL models pick fields
+out of it: a renamed field changes a model, never the raw table. If a service name is wrong
+the first real poll prints the API's error code; fix COMMERCE_API or PARKING_API.
+
+- The portal states 1,000 calls a day for its real-time subway API and no number we could
+  find for other services; check the limit shown for your key. Until it is known, the
+  default intervals fit all three feeds into 1,000 calls a day together: `bike` every
+  600 s (about 3 calls a poll: 432 a day), `commerce` every 1,800 s (6 areas: 288 a day),
+  `parking` every 600 s (1 call: 144 a day), 864 in all. Registering the service in the
+  portal's 활용사례 gallery lifts the limit; then pass --interval 300 (bike, parking) and
+  600 (commerce, its refresh). With a second key in SEOUL_API_KEY_2, commerce and parking use
+  it and the defaults become bike 300 s (about 860 a day on the first key), commerce 1,200 s
+  and parking 600 s (about 576 a day on the second).
+- `--mock` makes up the same shape (stations, areas or car parks that drift from poll to
+  poll) and does not touch the network. `--polls N` stops after N polls; mock polls are
   stamped one minute apart from `--start-ms`, so 30 polls fill six 5-minute buckets at once.
 
-Messages are keyed by station_id, so one station's readings stay in order on one partition.
-Standard library plus confluent-kafka.
+Messages are keyed by station, area or car park, so one key's readings stay in order on one
+partition. Standard library plus confluent-kafka. Keys are never printed.
 """
 
 from __future__ import annotations
@@ -25,6 +47,7 @@ import os
 import random
 import sys
 import time
+import urllib.parse
 import urllib.request
 from collections.abc import Iterator
 from typing import Any
@@ -33,6 +56,8 @@ from confluent_kafka import Producer
 from confluent_kafka.admin import AdminClient, NewTopic
 
 API = "http://openapi.seoul.go.kr:8088/{key}/json/bikeList/{start}/{end}/"
+COMMERCE_API = "http://openapi.seoul.go.kr:8088/{key}/json/citydata_cmrcl/1/5/{area}"
+PARKING_API = "http://openapi.seoul.go.kr:8088/{key}/json/GetParkingInfo/{start}/{end}/"
 PAGE = 1000
 MOCK_STEP_MS = 60_000
 
@@ -114,50 +139,250 @@ class MockStations:
         return [dict(s) for s in self.stations]
 
 
+def _get_json(url: str) -> Any:
+    with urllib.request.urlopen(url, timeout=30) as response:  # noqa: S310 - fixed http hosts
+        return json.load(response)
+
+
+def _records(body: Any) -> list[dict[str, Any]]:
+    """The first list of objects in a response, wherever the provider nests it."""
+
+    if isinstance(body, list):
+        return [r for r in body if isinstance(r, dict)]
+    if isinstance(body, dict):
+        for value in body.values():
+            found = _records(value)
+            if found:
+                return found
+    return []
+
+
+def _area_records(body: Any) -> list[dict[str, Any]]:
+    """The area record(s) in a citydata response: objects holding AREA_* fields.
+
+    Wherever the provider nests them (a list or a single object under a wrapper key), the
+    area record is the object with AREA_NM and friends, not a nested list such as CMRCL_RSB.
+    """
+
+    if isinstance(body, dict):
+        if any(k.startswith("AREA_") for k in body):
+            return [body]
+        found: list[dict[str, Any]] = []
+        for k, value in body.items():
+            if k != "RESULT":
+                found += _area_records(value)
+        return found
+    if isinstance(body, list):
+        return [r for item in body for r in _area_records(item)]
+    return []
+
+
+def _payload(row: dict[str, Any]) -> str:
+    return json.dumps(row, ensure_ascii=False, sort_keys=True)
+
+
+def _seoul_error(body: Any) -> str:
+    result = body.get("RESULT", body) if isinstance(body, dict) else {}
+    return f"{result.get('CODE')} {result.get('MESSAGE')}"
+
+
+def commerce(key: str, areas: list[str]) -> Iterator[dict[str, Any]]:
+    for area in areas:
+        body = _get_json(COMMERCE_API.format(key=key, area=urllib.parse.quote(area)))
+        rows = _area_records(body)
+        if not rows:
+            raise RuntimeError(f"Seoul citydata_cmrcl, area {area!r}: {_seoul_error(body)}")
+        for row in rows:
+            yield {"area": area, "payload": _payload(row)}
+
+
+def parking(key: str) -> Iterator[dict[str, Any]]:
+    start = 1
+    while True:
+        body = _get_json(PARKING_API.format(key=key, start=start, end=start + PAGE - 1))
+        rows = _records(body)
+        if not rows and start == 1:
+            raise RuntimeError(f"Seoul GetParkingInfo: {_seoul_error(body)}")
+        for row in rows:
+            parking_id = row.get("PKLT_CD") or row.get("PARKING_CODE") or ""
+            yield {"parking_id": str(parking_id), "payload": _payload(row)}
+        if len(rows) < PAGE:
+            return
+        start += PAGE
+
+
+class MockCommerce:
+    """Areas with card payments per business type; field names as on the provider page."""
+
+    LEVELS = ("한가한", "보통", "바쁜", "분주한")
+    TYPES = {"음식": ("한식", "카페"), "유통": ("편의점", "마트"), "여가": ("영화", "숙박")}
+
+    def __init__(self, areas: list[str], seed: int) -> None:
+        self.rng = random.Random(seed)
+        self.areas = areas
+
+    def poll(self) -> list[dict[str, Any]]:
+        out = []
+        for area in self.areas:
+            rsb = [
+                {
+                    "RSB_LRG_CTGR": big,
+                    "RSB_MID_CTGR": mid,
+                    "RSB_SH_PAYMENT_CNT": str(self.rng.randint(0, 400)),
+                    "RSB_SH_PAYMENT_AMT_MAX": str(self.rng.randint(0, 9) * 1_000_000),
+                }
+                for big, mids in self.TYPES.items()
+                for mid in mids
+            ]
+            row = {
+                "AREA_NM": area,
+                "AREA_CMRCL_LVL": self.rng.choice(self.LEVELS),
+                "AREA_SH_PAYMENT_CNT": str(sum(int(r["RSB_SH_PAYMENT_CNT"]) for r in rsb)),
+                "CMRCL_RSB": rsb,
+            }
+            out.append({"area": area, "payload": _payload(row)})
+        return out
+
+
+class MockParking:
+    """Car parks whose parked cars drift; field names as on the provider page."""
+
+    def __init__(self, count: int, seed: int) -> None:
+        self.rng = random.Random(seed)
+        self.parks = []
+        for i in range(1, count + 1):
+            total = self.rng.choice([30, 60, 120, 300])
+            self.parks.append([f"PK-{i}", total, self.rng.randint(0, total)])
+
+    def poll(self) -> list[dict[str, Any]]:
+        out = []
+        for park in self.parks:
+            code, total, parked = park
+            park[2] = parked = max(0, min(total, parked + self.rng.randint(-8, 8)))
+            row = {
+                "PKLT_CD": code,
+                "PKLT_NM": f"Mock car park {code}",
+                "TPKCT": str(total),
+                "NOW_PRK_VHCL_CNT": str(parked),
+            }
+            out.append({"parking_id": code, "payload": _payload(row)})
+        return out
+
+
+TOPICS = {
+    "bike": "seoul.bike_status",
+    "commerce": "seoul.commerce_status",
+    "parking": "seoul.parking_status",
+}
+KEY_FIELD = {"bike": "station_id", "commerce": "area", "parking": "parking_id"}
+# All three feeds together stay under a plain key's ~1,000 calls a day (see the docstring).
+DEFAULT_INTERVAL = {"bike": 600.0, "commerce": 1800.0, "parking": 600.0}
+# With SEOUL_API_KEY_2: bike alone on the first key (about 860 a day), commerce and parking
+# on the second (432 + 144 a day).
+DEFAULT_INTERVAL_TWO_KEYS = {"bike": 300.0, "commerce": 1200.0, "parking": 600.0}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("feed", choices=sorted(TOPICS), help="which public feed")
     parser.add_argument("--bootstrap", default=os.environ.get("KAFKA_BOOTSTRAP", "localhost:19092"))
-    parser.add_argument("--topic", default="seoul.bike_status")
+    parser.add_argument("--topic", default=None, help="default: seoul.<feed table>")
     parser.add_argument("--partitions", type=int, default=3)
-    parser.add_argument("--mock", action="store_true", help="made-up stations, no network")
-    parser.add_argument("--stations", type=int, default=300, help="mock stations")
+    parser.add_argument("--mock", action="store_true", help="made-up records, no network")
+    parser.add_argument("--stations", type=int, default=300, help="mock bike stations")
+    parser.add_argument("--parks", type=int, default=120, help="mock car parks")
+    parser.add_argument(
+        "--areas",
+        default="강남역,홍대 관광특구,명동 관광특구,잠실 관광특구,성수카페거리,광화문·덕수궁",
+        help="commerce: area names (장소명) as the provider lists them",
+    )
     parser.add_argument("--seed", type=int, default=20261224)
     parser.add_argument("--interval", type=float, default=None, help="seconds between polls")
     parser.add_argument("--polls", type=int, default=0, help="stop after N polls (0: run on)")
+    parser.add_argument(
+        "--probe",
+        action="store_true",
+        help="one real poll, no Kafka: print how many records came back and the first one",
+    )
     parser.add_argument("--start-ms", type=int, default=1_798_675_200_000, help="mock clock")
     args = parser.parse_args()
 
-    key = os.environ.get("SEOUL_API_KEY", "")
+    # commerce and parking use a second key when there is one, so bike keeps the first to itself.
+    two_keys = bool(os.environ.get("SEOUL_API_KEY_2"))
+    key_var = "SEOUL_API_KEY_2" if two_keys and args.feed != "bike" else "SEOUL_API_KEY"
+    key = os.environ.get(key_var, "")
     if not args.mock and not key:
-        parser.error("set SEOUL_API_KEY, or pass --mock")
-    interval = args.interval if args.interval is not None else (0.0 if args.mock else 300.0)
+        parser.error("set SEOUL_API_KEY (and SEOUL_API_KEY_2 for commerce and parking), or --mock")
+    defaults = DEFAULT_INTERVAL_TWO_KEYS if two_keys else DEFAULT_INTERVAL
+    interval = (
+        args.interval if args.interval is not None else (0.0 if args.mock else defaults[args.feed])
+    )
+    areas = [a.strip() for a in args.areas.split(",") if a.strip()]
+    topic = args.topic or TOPICS[args.feed]
 
-    ensure_topic(args.bootstrap, args.topic, args.partitions)
+    fetch = {
+        "bike": lambda: seoul_stations(key),
+        "commerce": lambda: commerce(key, areas),
+        "parking": lambda: parking(key),
+    }[args.feed]
+    if args.probe:
+        # Check a service name and its fields before streaming: public data, so the record
+        # is printed as is; the key never is.
+        try:
+            records = list(fetch())
+        except (OSError, RuntimeError, ValueError) as error:
+            print(f"probe failed: {str(error).replace(key, '***')}", file=sys.stderr)
+            return 1
+        first = dict(records[0]) if records else {}
+        if "payload" in first:
+            first["payload"] = json.loads(first["payload"])
+        print(
+            json.dumps(
+                {"feed": args.feed, "records": len(records), "first": first},
+                ensure_ascii=False,
+                indent=2,
+            )
+        )
+        return 0 if records else 1
+
+    ensure_topic(args.bootstrap, topic, args.partitions)
     producer = Producer({"bootstrap.servers": args.bootstrap, "linger.ms": 20})
-    mock = MockStations(args.stations, args.seed) if args.mock else None
+    mock: Any = None
+    if args.mock:
+        mock = {
+            "bike": lambda: MockStations(args.stations, args.seed),
+            "commerce": lambda: MockCommerce(areas, args.seed),
+            "parking": lambda: MockParking(args.parks, args.seed),
+        }[args.feed]()
     polls = sent = 0
     while args.polls == 0 or polls < args.polls:
         if mock is not None:
             observed = args.start_ms + polls * MOCK_STEP_MS
-            stations = mock.poll()
+            records = mock.poll()
         else:
             observed = int(time.time() * 1000)
-            stations = list(seoul_stations(key))
-        for station in stations:
-            message = {**station, "observed_at_ms": observed, "feed": "mock" if mock else "seoul"}
+            try:
+                records = list(fetch())
+            except (OSError, RuntimeError, ValueError) as error:
+                # One failed poll (network, a provider error) is skipped, not fatal.
+                message = str(error).replace(key, "***")
+                print(f"poll failed, trying again next interval: {message}", file=sys.stderr)
+                records = []
+        for record in records:
+            message = {**record, "observed_at_ms": observed, "feed": "mock" if mock else args.feed}
             producer.produce(
-                args.topic,
+                topic,
                 json.dumps(message, ensure_ascii=False).encode(),
-                key=str(station["station_id"]).encode(),
+                key=str(record.get(KEY_FIELD[args.feed], "")).encode(),
             )
             sent += 1
         producer.flush()
         polls += 1
-        print(f"poll {polls}: {len(stations)} stations, {sent} messages in total", file=sys.stderr)
+        print(f"poll {polls}: {len(records)} records, {sent} messages in total", file=sys.stderr)
         if args.polls and polls >= args.polls:
             break
         time.sleep(interval)
-    print(json.dumps({"polls": polls, "messages": sent}))
+    print(json.dumps({"feed": args.feed, "polls": polls, "messages": sent}))
     return 0
 
 

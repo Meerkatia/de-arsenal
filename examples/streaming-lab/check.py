@@ -2,14 +2,16 @@
 
     python examples/streaming-lab/check.py            # after ./lab.sh feed, stream, transform
 
-1. Every message on the topic is in lab.seoul.bike_status_raw exactly once: the row count
+1. Every message on each feed's topic is in its raw table exactly once: the row count
    equals the topic's message count (sum of partition high watermarks), and no
-   (partition, offset) appears twice.
+   (partition, offset) appears twice. Feeds whose topic does not exist yet are skipped.
 2. Spark and DuckDB give the same answer: the table Spark built from
    sql/bike_station_5m.sql (read back over Spark Connect, fons source `spark`) is compared
    row by row with the same SELECT run by DuckDB on the raw table (fons source `lab`, the
    Iceberg catalog).
 3. The same for sql/bike_shortage.sql, on the table Spark built.
+4. commerce and parking (Spark-only SQL, get_json_object): DuckDB reads the table Spark built
+   and its readings add up to the raw row count, so no raw row was lost or counted twice.
 
 Prints one JSON line with the numbers, and exits 1 if any check fails. Needs the fons binary
 (with the iceberg kind and the fons-spark plugin) and FONS_HOME pointing at the lab's sources,
@@ -54,14 +56,25 @@ def select_of(path: Path) -> str:
     return match.group(1).strip().rstrip(";")
 
 
-def topic_messages(bootstrap: str, topic: str) -> int:
+FEEDS = {
+    "bike": ("seoul.bike_status", "bike_status_raw", None),
+    "commerce": ("seoul.commerce_status", "commerce_status_raw", "commerce_area_10m"),
+    "parking": ("seoul.parking_status", "parking_status_raw", "parking_free_5m"),
+}
+
+
+def topic_messages(bootstrap: str, topic: str) -> int | None:
+    """Messages on the topic, or None when the topic does not exist."""
+
     from confluent_kafka import Consumer, TopicPartition
 
     consumer = Consumer({"bootstrap.servers": bootstrap, "group.id": "lab-check"})
     try:
-        partitions = consumer.list_topics(topic, timeout=10).topics[topic].partitions
+        topics = consumer.list_topics(timeout=10).topics
+        if topic not in topics:
+            return None
         total = 0
-        for p in partitions:
+        for p in topics[topic].partitions:
             low, high = consumer.get_watermark_offsets(TopicPartition(topic, p), timeout=10)
             total += high - low
         return total
@@ -74,16 +87,30 @@ def main() -> int:
     results: dict[str, object] = {}
     failures: list[str] = []
 
-    messages = topic_messages(bootstrap, "seoul.bike_status")
-    [(rows, distinct)] = pull(
-        "SELECT count(*), count(DISTINCT (_kafka_partition, _kafka_offset)) "
-        "FROM lab.seoul.bike_status_raw"
-    )
-    results |= {"topic_messages": messages, "raw_rows": rows, "raw_distinct_offsets": distinct}
-    if rows != messages:
-        failures.append(f"raw table has {rows} rows, topic has {messages} messages")
-    if distinct != rows:
-        failures.append(f"{rows - int(distinct)} messages were written twice")  # type: ignore[arg-type]
+    for feed, (topic, raw, model) in FEEDS.items():
+        messages = topic_messages(bootstrap, topic)
+        if messages is None:
+            continue
+        [(rows, distinct)] = pull(
+            "SELECT count(*), count(DISTINCT (_kafka_partition, _kafka_offset)) "
+            f"FROM lab.seoul.{raw}"
+        )
+        results[feed] = {
+            "topic_messages": messages,
+            "raw_rows": rows,
+            "raw_distinct_offsets": distinct,
+        }
+        if rows != messages:
+            failures.append(f"{feed}: raw table has {rows} rows, topic has {messages} messages")
+        if distinct != rows:
+            failures.append(f"{feed}: {rows - int(distinct)} messages were written twice")  # type: ignore[arg-type]
+        if model is not None:
+            [(readings,)] = pull(f"SELECT CAST(sum(readings) AS BIGINT) FROM lab.seoul.{model}")
+            results[feed]["model_readings"] = readings  # type: ignore[index]
+            if readings != rows:
+                failures.append(f"{feed}: {model} counts {readings} readings, raw has {rows} rows")
+    if "bike" not in results:
+        failures.append("no bike feed: run ./lab.sh feed bike first")
 
     for name, table in (("bike_station_5m", "bike_station_5m"), ("bike_shortage", "bike_shortage")):
         select = select_of(HERE / "sql" / f"{name}.sql")

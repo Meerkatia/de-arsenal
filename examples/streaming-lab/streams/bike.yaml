@@ -1,7 +1,6 @@
 # Hasta: the seoul.bike_status topic straight into the Iceberg table lab.seoul.bike_status_raw.
 #
-#   hasta run examples/streaming-lab/stream.yaml              # until stopped (Ctrl-C commits and stops)
-#   hasta run examples/streaming-lab/stream.yaml --max-batches 20
+#   ./lab.sh stream bike          # what lab.sh runs: hasta run streams/bike.yaml --max-batches 20
 #
 # Offsets live in Hasta's checkpoint. Each batch is one Iceberg snapshot tagged with the
 # batch id: a runner killed after the commit replays the batch and the sink skips it.
@@ -31,12 +30,6 @@ contract:
 sink:
   type: iceberg
   table: seoul.bike_status_raw
-  catalog:
-    type: rest
-    uri: ${LAB_CATALOG_URI}
-    warehouse: lab
-    s3.endpoint: ${LAB_S3_ENDPOINT}
-    s3.access-key-id: ${LAB_S3_KEY}
-    s3.secret-access-key: ${LAB_S3_SECRET}
-    s3.path-style-access: "true"
-    s3.region: us-east-1
+  # Catalog `lab` comes from PYICEBERG_CATALOG__LAB__* variables, which ./lab.sh sets for the
+  # local catalog or for R2 Data Catalog. Nothing secret is written here.
+  catalog: {name: lab}
