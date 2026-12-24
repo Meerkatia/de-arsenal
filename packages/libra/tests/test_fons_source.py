@@ -111,11 +111,10 @@ def test_driver_message_with_the_dsn_is_redacted(
 
 def test_source_help_names_every_kind_libra_runs() -> None:
     """`libra diff --help` once listed only the DuckDB-attached kinds."""
-    import typer.main
-
     from arsenal_core.fons import DATABASE_KINDS, PLUGIN_KINDS
 
-    command = typer.main.get_command(app).commands["diff"]
-    (option,) = [p for p in command.params if p.name == "source"]
+    result = runner.invoke(app, ["diff", "--help"], env={"COLUMNS": "400", "NO_COLOR": "1"})
+    assert result.exit_code == 0, result.output
+    line = next(row for row in result.output.splitlines() if "--source" in row)
     for kind in DATABASE_KINDS + PLUGIN_KINDS:
-        assert kind in option.help
+        assert kind in line
