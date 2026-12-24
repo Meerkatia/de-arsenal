@@ -1388,6 +1388,9 @@ dependencies = [
 ]
 
 [package.optional-dependencies]
+iceberg = [
+    { name = "pugio", extra = ["iceberg"] },
+]
 kafka = [
     { name = "confluent-kafka" },
 ]
@@ -1404,12 +1407,13 @@ requires-dist = [
     { name = "httpx", specifier = ">=0.27" },
     { name = "psycopg", extras = ["binary"], marker = "extra == 'postgres'", specifier = ">=3.1" },
     { name = "pugio", editable = "packages/pugio" },
+    { name = "pugio", extras = ["iceberg"], marker = "extra == 'iceberg'", editable = "packages/pugio" },
     { name = "pyarrow", specifier = ">=17" },
     { name = "pydantic", specifier = ">=2.7" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "typer", specifier = ">=0.12" },
 ]
-provides-extras = ["postgres", "kafka"]
+provides-extras = ["postgres", "kafka", "iceberg"]
 
 [[package]]
 name = "de-libra"

@@ -13,6 +13,15 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Hasta:** streams can write straight to an Apache Iceberg table (`sink: {type: iceberg}`,
+  `pip install "de-hasta[iceberg]"`), through any pyiceberg catalog including Cloudflare R2
+  Data Catalog. Each batch is one snapshot tagged with the batch id, so a batch replayed after
+  a crash is not appended twice; with `merge_key` it is upserted. Catalog properties are left
+  out of the stream revision, so rotating a catalog token keeps batch identities. Tested from
+  Kafka (Redpanda) through crashing runners.
+
 ## [1.6.0] - 2026-12-22
 
 ### Fixed
