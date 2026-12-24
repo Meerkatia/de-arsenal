@@ -80,7 +80,10 @@ def diff(
         str | None,
         typer.Option(
             "--source",
-            help="A fons source to run both queries against (postgres, mysql, sqlite, duckdb).",
+            help=(
+                "A fons source to run both queries against (postgres, mysql, sqlite, duckdb, "
+                "redshift, trino, presto, snowflake, spark, iceberg)."
+            ),
         ),
     ] = None,
     where: Annotated[

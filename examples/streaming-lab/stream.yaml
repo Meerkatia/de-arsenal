@@ -1,0 +1,42 @@
+# Hasta: the seoul.bike_status topic straight into the Iceberg table lab.seoul.bike_status_raw.
+#
+#   hasta run examples/streaming-lab/stream.yaml              # until stopped (Ctrl-C commits and stops)
+#   hasta run examples/streaming-lab/stream.yaml --max-batches 20
+#
+# Offsets live in Hasta's checkpoint. Each batch is one Iceberg snapshot tagged with the
+# batch id: a runner killed after the commit replays the batch and the sink skips it.
+name: seoul-bike
+state_dir: ${LAB_STATE_DIR}
+source:
+  type: kafka
+  bootstrap_servers: ${KAFKA_BOOTSTRAP}
+  topic: seoul.bike_status
+  start: earliest
+  value_format: json
+stream:
+  name: bike_status
+  poll_interval_seconds: 1
+  batch:
+    max_records: 5000
+    max_bytes: 16000000
+    max_wait_seconds: 2
+contract:
+  on_violation: quarantine
+  allow_extra: true
+  columns:
+    - {name: station_id, type: string, nullable: false}
+    - {name: bikes, type: int64, nullable: false}
+    - {name: racks, type: int64, nullable: false}
+    - {name: observed_at_ms, type: int64, nullable: false}
+sink:
+  type: iceberg
+  table: seoul.bike_status_raw
+  catalog:
+    type: rest
+    uri: ${LAB_CATALOG_URI}
+    warehouse: lab
+    s3.endpoint: ${LAB_S3_ENDPOINT}
+    s3.access-key-id: ${LAB_S3_KEY}
+    s3.secret-access-key: ${LAB_S3_SECRET}
+    s3.path-style-access: "true"
+    s3.region: us-east-1

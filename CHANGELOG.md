@@ -21,6 +21,13 @@ Before 1.0.0, the minor was the breaking axis.
   a crash is not appended twice; with `merge_key` it is upserted. Catalog properties are left
   out of the stream revision, so rotating a catalog token keeps batch identities. Tested from
   Kafka (Redpanda) through crashing runners.
+- **Libra:** `--source` takes a fons `iceberg` source (an Iceberg REST catalog; needs a fons with the `iceberg` kind), run
+  in fons's DuckDB through `fons pull`. Its policy is applied by fons, so a policy does not
+  refuse it.
+- **Streaming lab** (`examples/streaming-lab`, [docs](docs/streaming-lab.md)): Seoul bike feed
+  (or mock) → Redpanda → Hasta → Iceberg REST catalog on MinIO → Spark SQL, then a check through
+  fons that every message landed once and that Spark and DuckDB give the same answer on the same
+  SQL file. `./lab.sh all` runs it in about a minute; images have arm64 builds.
 
 ## [1.6.0] - 2026-12-22
 
