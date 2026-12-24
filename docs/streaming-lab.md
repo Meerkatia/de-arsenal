@@ -48,7 +48,7 @@ Seoul feeds ───► Redpanda ──► Hasta ──► Iceberg catalog `lab
 ## Run it
 
 You need Docker with Compose, [uv](https://docs.astral.sh/uv/), a checkout of this repository,
-and fons with the `iceberg` kind and the `fons-spark` plugin on `PATH` (or `FONS=/path/to/fons`).
+and fons 0.7.0 or later (the `iceberg` kind) with its `fons-spark` plugin on `PATH` (or `FONS=/path/to/fons`).
 
 ```bash
 cd examples/streaming-lab
