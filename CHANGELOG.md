@@ -29,6 +29,18 @@ Before 1.0.0, the minor was the breaking axis.
   fons that every message landed once and that Spark and DuckDB give the same answer on the same
   SQL file. `./lab.sh all` runs it in about a minute; images have arm64 builds.
 
+### Fixed
+
+- **Libra:** `libra diff --help` now lists every fons kind `--source` runs on (postgres,
+  mysql, sqlite, duckdb, redshift, trino, presto, snowflake, spark). It named only the first
+  four, though Redshift, Trino, Presto, Snowflake and Spark were already supported.
+
+### Documentation
+
+- `docs/fons.md` says which `libra --source` queries appear in the fons audit record (`fons
+  log`): only Snowflake, Spark and (new) Iceberg ones, which run through `fons pull`. On the other kinds Libra
+  connects with its own driver, so fons does not see them.
+
 ## [1.6.0] - 2026-12-22
 
 ### Fixed
