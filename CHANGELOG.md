@@ -31,10 +31,13 @@ Before 1.0.0, the minor was the breaking axis.
   `LAB_CATALOG=r2`) → Spark SQL, then a check through fons that every message landed once and
   that Spark and DuckDB give the same answer on the same SQL file. `./lab.sh export` and
   `./lab.sh databricks` push a day to a Databricks volume and build the same models in Delta
-  (written against the docs, not yet run on a workspace). Images have arm64 builds.
+  (run on a Free Edition workspace with the real R2 tables). Images have arm64 builds.
 
 ### Fixed
 
+- **Libra:** a report on a fons spark source says `engine: spark`, not the dialect name
+  `databricks`; an iceberg source says `duckdb (iceberg)` and is marked verified (run against
+  Cloudflare R2 Data Catalog).
 - **Hasta:** a JSON field that is null in every message of a batch no longer fails the batch.
   It decoded as Arrow `null`, which the contract read as a type mismatch and schema-drift
   checks as a changed column; it now takes the contract's type, else the last batch's.

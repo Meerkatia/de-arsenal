@@ -2,6 +2,7 @@
 
     ./lab.sh databricks setup     # schema `seoul` and volume `landing` in DATABRICKS_CATALOG
     ./lab.sh databricks load      # COPY INTO <feed>_status_raw from /Volumes/.../landing/<feed>/
+    ./lab.sh databricks load --day 2026-12-24   # replace one re-exported day
     ./lab.sh databricks models    # the lab's sql/*.sql, run on the SQL warehouse
 
 Runs each statement through the SQL Statement Execution API on the warehouse that
@@ -12,11 +13,14 @@ reads the tables built here. DATABRICKS_CATALOG defaults to `workspace` (Free Ed
 The model files are the ones Spark runs on the server; only `lab.seoul.` becomes
 `<catalog>.seoul.` and `USING iceberg` is dropped (Delta is the default). COPY INTO keeps a
 list of the files it loaded, so `load` can run after every export: a file is loaded once.
+A day exported again (the same file name, more rows) is skipped by a plain `load`; `load
+--day` deletes that day's rows and loads its files again with COPY INTO's force option.
 """
 
 from __future__ import annotations
 
 import argparse
+import datetime as dt
 import json
 import os
 import sys
@@ -94,6 +98,13 @@ class Warehouse:
         return answer.get("result", {}).get("data_array", []) or []
 
 
+def day_bounds(day: dt.date) -> tuple[int, int]:
+    """A Seoul-time day in epoch milliseconds, as export.py cuts it."""
+
+    start = dt.datetime.combine(day, dt.time(), dt.timezone(dt.timedelta(hours=9)))
+    return int(start.timestamp() * 1000), int((start + dt.timedelta(days=1)).timestamp() * 1000)
+
+
 def model_sql(name: str, catalog: str) -> str:
     text = (HERE.parent / "sql" / f"{name}.sql").read_text()
     return text.replace("lab.seoul.", f"{catalog}.seoul.").replace(" USING iceberg", "")
@@ -103,6 +114,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("step", choices=("setup", "load", "models", "counts"))
     parser.add_argument("--feeds", default=",".join(FEEDS))
+    parser.add_argument("--day", help="load: replace this day (YYYY-MM-DD, Seoul time)")
     args = parser.parse_args()
     catalog = os.environ.get("DATABRICKS_CATALOG", "workspace")
     feeds = [f.strip() for f in args.feeds.split(",") if f.strip()]
@@ -116,11 +128,22 @@ def main() -> int:
     elif args.step == "load":
         for feed in feeds:
             table = f"{catalog}.seoul.{RAW[feed]}"
+            source = f"/Volumes/{catalog}/seoul/landing/{feed}/"
+            options = "'mergeSchema' = 'true'"
+            files = ""
             warehouse.run(f"CREATE TABLE IF NOT EXISTS {table}")
+            if args.day:
+                start, end = day_bounds(dt.date.fromisoformat(args.day))
+                if warehouse.run(f"SHOW COLUMNS IN {table}"):  # an empty new table has none
+                    warehouse.run(
+                        f"DELETE FROM {table} "
+                        f"WHERE observed_at_ms >= {start} AND observed_at_ms < {end}"
+                    )
+                files = f"FILES = ('{feed}-{args.day}.parquet') "
+                options += ", 'force' = 'true'"
             rows = warehouse.run(
-                f"COPY INTO {table} FROM '/Volumes/{catalog}/seoul/landing/{feed}/' "
-                "FILEFORMAT = PARQUET "
-                "FORMAT_OPTIONS ('mergeSchema' = 'true') COPY_OPTIONS ('mergeSchema' = 'true')"
+                f"COPY INTO {table} FROM '{source}' FILEFORMAT = PARQUET {files}"
+                f"FORMAT_OPTIONS ('mergeSchema' = 'true') COPY_OPTIONS ({options})"
             )
             # COPY INTO answers num_affected_rows, num_inserted_rows.
             report[feed] = {"inserted": int(rows[0][1]) if rows and len(rows[0]) > 1 else 0}

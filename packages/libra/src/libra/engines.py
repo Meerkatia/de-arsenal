@@ -442,10 +442,13 @@ class FonsCliEngine:
         self._name = source.name
         self._timeout = timeout
         self.dialect = _PLUGIN_DIALECTS[source.kind]
+        # The report names the source's kind: a fons spark source is Spark (it writes the
+        # databricks dialect), an iceberg source is fons's DuckDB over the catalog.
+        self.label = {"spark": "spark", "iceberg": "duckdb (iceberg)"}.get(
+            source.kind, self.dialect
+        )
         self._on = ["--on", source.name] if source.kind in PLUGIN_KINDS else []
-        if source.kind not in PLUGIN_KINDS:
-            # Run against the Iceberg REST fixture over MinIO, not yet a hosted catalog.
-            self.verified = False
+        # iceberg: run against Cloudflare R2 Data Catalog and the Iceberg REST fixture, 2026-12-24
         self._dir = tempfile.TemporaryDirectory(prefix="libra-fons-")
         self._runs = 0
 

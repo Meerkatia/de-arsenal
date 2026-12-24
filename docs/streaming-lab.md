@@ -127,8 +127,17 @@ export DATABRICKS_TOKEN=...            # the variables Libra's databricks engine
 ./lab.sh libra                         # now also on Databricks
 ```
 
-Export only finished days: COPY INTO skips a file it has loaded, even if it was re-sent with
-more rows. Written against the Databricks documentation; not yet run on a real workspace.
+Export finished days: COPY INTO skips a file it has loaded, even if it was re-sent with more
+rows. To replace a day, export it again and run `./lab.sh databricks load --day 2026-12-24`,
+which deletes that day's rows and loads its files with COPY INTO's force option.
+
+Run on a Free Edition workspace on 2026-12-24 from the Oracle server, reading the real R2
+tables (a partial first day): 32,844 bike, 24 commerce, 610 parking, 10,000 culture and
+10,000 price rows exported, uploaded and loaded; all seven models built on the serverless
+SQL warehouse; and Libra gave the same report on DuckDB over R2, on Spark and on Databricks
+(shortage threshold 2 → 4: 537 → 799 rows, 262 keys only after, no changed values).
+Free Edition compute cannot reach the internet and its warehouse stops when idle; a daily
+push from the server needs neither.
 
 ## Writing the transforms
 

@@ -68,11 +68,12 @@ DBX = "  dbx: {kind: spark, url: 'spark://dbc-1.cloud.databricks.com:443/default
 
 def test_snowflake_and_spark_sources_run_through_fons(fons_home: Path, fake_fons: Path) -> None:
     register(fons_home, SF + DBX)
-    for name, dialect in (("sf", "snowflake"), ("dbx", "databricks")):
+    for name, dialect, label in (("sf", "snowflake", "snowflake"), ("dbx", "databricks", "spark")):
         engine = connect("duckdb", None, 30, name)
         try:
             assert isinstance(engine, FonsCliEngine)
             assert engine.dialect == dialect
+            assert engine.label == label  # the report says spark, not the dialect's name
             assert engine.rows("SELECT count(*), sum(amount) FROM orders") == [
                 (100, pytest.approx(50500))
             ]
@@ -86,7 +87,7 @@ def test_snowflake_and_spark_sources_run_through_fons(fons_home: Path, fake_fons
 
 
 def test_iceberg_source_runs_in_fons_without_on(fons_home: Path, fake_fons: Path) -> None:
-    """An Iceberg catalog is local to fons: `fons pull <sql>`, DuckDB dialect, not verified."""
+    """An Iceberg catalog is local to fons: `fons pull <sql>`, DuckDB dialect."""
     register(
         fons_home,
         "  lab: {kind: iceberg, url: 'iceberg+http://localhost:8181?warehouse=lab"
@@ -96,7 +97,8 @@ def test_iceberg_source_runs_in_fons_without_on(fons_home: Path, fake_fons: Path
     try:
         assert isinstance(engine, FonsCliEngine)
         assert engine.dialect == "duckdb"
-        assert engine.verified is False
+        assert engine.label == "duckdb (iceberg)"
+        assert engine.verified is True  # R2 Data Catalog, 2026-12-24
         assert engine.rows("SELECT count(*) FROM orders") == [(100,)]
     finally:
         engine.close()
