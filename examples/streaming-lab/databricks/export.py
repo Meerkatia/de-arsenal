@@ -30,7 +30,14 @@ from pathlib import Path
 
 import duckdb
 
-FEEDS = ("bike", "commerce", "parking")
+FEEDS = ("bike", "commerce", "parking", "culture", "prices")
+RAW = {
+    "bike": "bike_status_raw",
+    "commerce": "commerce_status_raw",
+    "parking": "parking_status_raw",
+    "culture": "culture_events_raw",
+    "prices": "market_prices_raw",
+}
 SEOUL = dt.timezone(dt.timedelta(hours=9))
 FONS = os.environ.get("FONS", "fons")
 
@@ -45,7 +52,7 @@ def export(feed: str, day: dt.date, out: Path) -> tuple[Path, int] | None:
     target = out / feed / f"{feed}-{day.isoformat()}.parquet"
     target.parent.mkdir(parents=True, exist_ok=True)
     sql = (
-        f"SELECT * FROM lab.seoul.{feed}_status_raw "
+        f"SELECT * FROM lab.seoul.{RAW[feed]} "
         f"WHERE observed_at_ms >= {start} AND observed_at_ms < {end} "
         "ORDER BY observed_at_ms, _kafka_partition, _kafka_offset"
     )

@@ -3,7 +3,7 @@
     ./lab.sh feed bike --mock --polls 30          # what lab.sh runs (uv run ... feed.py bike ...)
     SEOUL_API_KEY=... ./lab.sh feed bike
     SEOUL_API_KEY=... ./lab.sh feed commerce --areas 강남역,홍대 관광특구,명동 관광특구
-    SEOUL_API_KEY=... ./lab.sh feed parking
+    SEOUL_API_KEY=... ./lab.sh feed parking --probe   # one call, no Kafka: check the fields
 
 Feeds, chosen to sit next to Picca's card benefits (all public data; nothing personal):
 
@@ -14,17 +14,23 @@ Feeds, chosen to sit next to Picca's card benefits (all public data; nothing per
   refreshed every 10 minutes from the 10 minutes ending 15 minutes earlier. One call per area.
 - `parking` -> topic seoul.parking_status. 서울시 시영주차장 실시간 주차대수 (OA-21709):
   free spaces per public car park, refreshed about every 5 minutes. 1,000 car parks a call.
+- `culture` -> topic seoul.culture_events. 서울시 문화행사 정보 (`culturalEventInfo`): concerts,
+  exhibitions and festivals, for card benefits on culture. A daily snapshot.
+- `prices` -> topic seoul.market_prices. 생필품 농수축산물 가격 (`ListNecessariesPricesService`):
+  prices of everyday goods by market, to put a won value on a discount. A daily snapshot,
+  capped by --max-rows (the service keeps years of history).
 
-`commerce` and `parking` carry each API record whole, as a JSON string in `payload` (plus
-area or parking_id, observed_at_ms and feed). Their service and field names were read from
-the providers' pages and third-party code, not from a live response (the cloud cannot reach
-data.seoul.go.kr), so the raw tables keep the record as sent and the SQL models pick fields
-out of it: a renamed field changes a model, never the raw table. If a service name is wrong
-the first real poll prints the API's error code; fix COMMERCE_API or PARKING_API.
+`commerce`, `parking`, `culture` and `prices` carry each API record whole, as a JSON string
+in `payload` (plus area, parking_id or record_id, observed_at_ms and feed). Their service and
+field names were read from the providers' pages and third-party code, not from a live
+response (the cloud cannot reach data.seoul.go.kr), so the raw tables keep the record as
+sent and the SQL models pick fields out of it: a renamed field changes a model, never the
+raw table. Run `--probe` first: it prints the API's error code if a service name is wrong
+(fix COMMERCE_API, PARKING_API, CULTURE_API or PRICES_API).
 
 - The portal states 1,000 calls a day for its real-time subway API and no number we could
   find for other services; check the limit shown for your key. Until it is known, the
-  default intervals fit all three feeds into 1,000 calls a day together: `bike` every
+  default intervals fit the three live feeds into 1,000 calls a day together: `bike` every
   600 s (about 3 calls a poll: 432 a day), `commerce` every 1,800 s (6 areas: 288 a day),
   `parking` every 600 s (1 call: 144 a day), 864 in all. Registering the service in the
   portal's 활용사례 gallery lifts the limit; then pass --interval 300 (bike, parking) and
@@ -34,14 +40,16 @@ the first real poll prints the API's error code; fix COMMERCE_API or PARKING_API
 - `--mock` makes up the same shape (stations, areas or car parks that drift from poll to
   poll) and does not touch the network. `--polls N` stops after N polls; mock polls are
   stamped one minute apart from `--start-ms`, so 30 polls fill six 5-minute buckets at once.
+- `culture` and `prices` poll once a day (a few calls, up to --max-rows records each).
 
-Messages are keyed by station, area or car park, so one key's readings stay in order on one
+Messages are keyed by station, area, car park or record, so one key's readings stay in order on one
 partition. Standard library plus confluent-kafka. Keys are never printed.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import random
@@ -58,6 +66,10 @@ from confluent_kafka.admin import AdminClient, NewTopic
 API = "http://openapi.seoul.go.kr:8088/{key}/json/bikeList/{start}/{end}/"
 COMMERCE_API = "http://openapi.seoul.go.kr:8088/{key}/json/citydata_cmrcl/1/5/{area}"
 PARKING_API = "http://openapi.seoul.go.kr:8088/{key}/json/GetParkingInfo/{start}/{end}/"
+CULTURE_API = "http://openapi.seoul.go.kr:8088/{key}/json/culturalEventInfo/{start}/{end}/"
+PRICES_API = (
+    "http://openapi.seoul.go.kr:8088/{key}/json/ListNecessariesPricesService/{start}/{end}/"
+)
 PAGE = 1000
 MOCK_STEP_MS = 60_000
 
@@ -211,6 +223,61 @@ def parking(key: str) -> Iterator[dict[str, Any]]:
         start += PAGE
 
 
+def seoul_list(
+    url: str, key: str, id_fields: tuple[str, ...], max_rows: int
+) -> Iterator[dict[str, Any]]:
+    """A paged Seoul list service, up to max_rows records, each with a stable record_id."""
+
+    start = 1
+    while start <= max_rows:
+        end = min(start + PAGE - 1, max_rows)
+        body = _get_json(url.format(key=key, start=start, end=end))
+        rows = _records(body)
+        if not rows and start == 1:
+            raise RuntimeError(f"Seoul {url.split('/')[-4]}: {_seoul_error(body)}")
+        for row in rows:
+            identity = "|".join(str(row.get(f, "")) for f in id_fields)
+            record_id = hashlib.sha1(identity.encode()).hexdigest()[:16]  # noqa: S324 - an id
+            yield {"record_id": record_id, "payload": _payload(row)}
+        if len(rows) < end - start + 1:
+            return
+        start = end + 1
+
+
+class MockList:
+    """Daily snapshot feeds (culture events, market prices); field names as on the provider page."""
+
+    def __init__(self, feed: str, seed: int) -> None:
+        self.feed = feed
+        self.rng = random.Random(seed)
+
+    def poll(self) -> list[dict[str, Any]]:
+        out = []
+        for i in range(1, 41):
+            if self.feed == "culture":
+                row = {
+                    "TITLE": f"Mock event {i}",
+                    "CODENAME": self.rng.choice(["전시/미술", "클래식", "축제-문화/예술"]),
+                    "GUNAME": self.rng.choice(["종로구", "강남구", "마포구"]),
+                    "IS_FREE": self.rng.choice(["무료", "유료"]),
+                    "STRTDATE": "2027-01-01 00:00:00.0",
+                    "END_DATE": "2027-01-31 00:00:00.0",
+                }
+                identity = row["TITLE"]
+            else:
+                row = {
+                    "M_NAME": f"Mock market {i % 5}",
+                    "A_NAME": self.rng.choice(["쌀", "배추", "달걀", "우유"]),
+                    "A_UNIT": "1개",
+                    "A_PRICE": str(self.rng.randint(1, 50) * 100),
+                    "P_YEAR_MONTH": "2027-01",
+                }
+                identity = f"{row['M_NAME']}|{row['A_NAME']}|{i}"
+            record_id = hashlib.sha1(identity.encode()).hexdigest()[:16]  # noqa: S324 - an id
+            out.append({"record_id": record_id, "payload": _payload(row)})
+        return out
+
+
 class MockCommerce:
     """Areas with card payments per business type; field names as on the provider page."""
 
@@ -273,13 +340,27 @@ TOPICS = {
     "bike": "seoul.bike_status",
     "commerce": "seoul.commerce_status",
     "parking": "seoul.parking_status",
+    "culture": "seoul.culture_events",
+    "prices": "seoul.market_prices",
 }
-KEY_FIELD = {"bike": "station_id", "commerce": "area", "parking": "parking_id"}
+KEY_FIELD = {
+    "bike": "station_id",
+    "commerce": "area",
+    "parking": "parking_id",
+    "culture": "record_id",
+    "prices": "record_id",
+}
 # All three feeds together stay under a plain key's ~1,000 calls a day (see the docstring).
-DEFAULT_INTERVAL = {"bike": 600.0, "commerce": 1800.0, "parking": 600.0}
+DEFAULT_INTERVAL = {
+    "bike": 600.0,
+    "commerce": 1800.0,
+    "parking": 600.0,
+    "culture": 86400.0,  # daily snapshots: a handful of calls a day
+    "prices": 86400.0,
+}
 # With SEOUL_API_KEY_2: bike alone on the first key (about 860 a day), commerce and parking
 # on the second (432 + 144 a day).
-DEFAULT_INTERVAL_TWO_KEYS = {"bike": 300.0, "commerce": 1200.0, "parking": 600.0}
+DEFAULT_INTERVAL_TWO_KEYS = DEFAULT_INTERVAL | {"bike": 300.0, "commerce": 1200.0}
 
 
 def main() -> int:
@@ -291,6 +372,9 @@ def main() -> int:
     parser.add_argument("--mock", action="store_true", help="made-up records, no network")
     parser.add_argument("--stations", type=int, default=300, help="mock bike stations")
     parser.add_argument("--parks", type=int, default=120, help="mock car parks")
+    parser.add_argument(
+        "--max-rows", type=int, default=5000, help="culture, prices: records a poll at most"
+    )
     parser.add_argument(
         "--areas",
         default="강남역,홍대 관광특구,명동 관광특구,잠실 관광특구,성수카페거리,광화문·덕수궁",
@@ -324,6 +408,12 @@ def main() -> int:
         "bike": lambda: seoul_stations(key),
         "commerce": lambda: commerce(key, areas),
         "parking": lambda: parking(key),
+        "culture": lambda: seoul_list(
+            CULTURE_API, key, ("TITLE", "STRTDATE", "PLACE"), args.max_rows
+        ),
+        "prices": lambda: seoul_list(
+            PRICES_API, key, ("P_SEQ", "M_SEQ", "A_SEQ", "P_YEAR_MONTH"), args.max_rows
+        ),
     }[args.feed]
     if args.probe:
         # Check a service name and its fields before streaming: public data, so the record
@@ -353,6 +443,8 @@ def main() -> int:
             "bike": lambda: MockStations(args.stations, args.seed),
             "commerce": lambda: MockCommerce(areas, args.seed),
             "parking": lambda: MockParking(args.parks, args.seed),
+            "culture": lambda: MockList("culture", args.seed),
+            "prices": lambda: MockList("prices", args.seed),
         }[args.feed]()
     polls = sent = 0
     while args.polls == 0 or polls < args.polls:

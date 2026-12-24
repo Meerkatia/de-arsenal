@@ -3,7 +3,7 @@
 #
 #   ./lab.sh all                   # up, then every feed mocked: feed, stream, transform; check
 #   ./lab.sh up | down | clean     # start / stop / stop and delete every volume and .state
-#   ./lab.sh feed FEED [args]      # FEED: bike, commerce or parking. --mock --polls 30 by default;
+#   ./lab.sh feed FEED [args]      # FEED: bike, commerce, parking, culture, prices. --mock --polls 30;
 #                                  #   SEOUL_API_KEY=... ./lab.sh feed bike --real (runs on)
 #                                  #   SEOUL_API_KEY=... ./lab.sh feed commerce --probe (one call)
 #   ./lab.sh stream FEED [N]       # Hasta: topic -> lab.seoul.<feed>_raw, at most N batches (20)
@@ -37,7 +37,7 @@ export FONS="${FONS:-fons}"
 ICEBERG_VERSION="${ICEBERG_VERSION:-1.10.1}"
 MAVEN_HOSTS=(https://repo1.maven.org/maven2 https://repo.maven.apache.org/maven2)
 COMPOSE=(docker compose -f "$LAB/compose.yaml")
-FEEDS=(bike commerce parking)
+FEEDS=(bike commerce parking culture prices)
 
 say() { printf '\n== %s\n' "$*" >&2; }
 
@@ -46,7 +46,17 @@ models() {
     bike) echo "bike_station_5m bike_shortage" ;;
     commerce) echo "commerce_area_10m commerce_type_10m" ;;
     parking) echo "parking_free_5m" ;;
-    *) echo "unknown feed: $1 (bike, commerce or parking)" >&2; exit 2 ;;
+    culture) echo "culture_events_current" ;;
+    prices) echo "market_prices_latest" ;;
+    *) echo "unknown feed: $1 (bike, commerce, parking, culture or prices)" >&2; exit 2 ;;
+  esac
+}
+
+raw_table() {
+  case "$1" in
+    culture) echo culture_events_raw ;;
+    prices) echo market_prices_raw ;;
+    *) echo "$1_status_raw" ;;
   esac
 }
 
@@ -185,7 +195,7 @@ cmd_stream() {
 
 has_raw() {
   "${COMPOSE[@]}" exec -T spark /opt/spark/bin/spark-sql --silent \
-    -e "DESCRIBE TABLE lab.seoul.$1_status_raw" >/dev/null 2>&1
+    -e "DESCRIBE TABLE lab.seoul.$(raw_table "$1")" >/dev/null 2>&1
 }
 
 cmd_transform() {
@@ -242,7 +252,11 @@ cmd_all() {
   cmd_up
   local feed
   for feed in "${FEEDS[@]}"; do
-    cmd_feed "$feed" --mock --polls 30
+    if [[ "$feed" == culture || "$feed" == prices ]]; then
+      cmd_feed "$feed" --mock --polls 2   # daily snapshots: two days
+    else
+      cmd_feed "$feed" --mock --polls 30
+    fi
     cmd_stream "$feed" 20
     cmd_transform "$feed"
   done

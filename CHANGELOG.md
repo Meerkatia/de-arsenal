@@ -25,7 +25,8 @@ Before 1.0.0, the minor was the breaking axis.
   in fons's DuckDB through `fons pull`. Its policy is applied by fons, so a policy does not
   refuse it.
 - **Streaming lab** (`examples/streaming-lab`, [docs](docs/streaming-lab.md)): Seoul public
-  feeds (따릉이, 실시간 상권현황 card payments by business type, 시영주차장 free spaces; or mock)
+  feeds (따릉이, 실시간 상권현황 card payments by business type, 시영주차장 free spaces, and
+  daily 문화행사 and 생필품 가격 snapshots; or mock)
   → Redpanda → Hasta → Iceberg (a local REST catalog on MinIO, or R2 Data Catalog with
   `LAB_CATALOG=r2`) → Spark SQL, then a check through fons that every message landed once and
   that Spark and DuckDB give the same answer on the same SQL file. `./lab.sh export` and

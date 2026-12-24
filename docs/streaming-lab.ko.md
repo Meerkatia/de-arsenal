@@ -18,7 +18,8 @@
   - `bike`: 따릉이 대여소 상태(`bikeList`). 폴링마다 대여소 하나당 메시지 하나.
   - `commerce`: 실시간 상권현황(OA-22385). 주요 장소의 업종별 카드 결제(신한카드)를 10분마다 갱신합니다. 카드 혜택 카테고리(카페, 편의점, 영화 ...)와 맞춰 볼 테이블입니다.
   - `parking`: 시영주차장 실시간 주차대수(OA-21709). 주차장별 남은 자리.
-  `commerce`와 `parking`은 API 레코드를 JSON 문자열 `payload` 컬럼에 통째로 둡니다. 모델이 거기서 필드를 꺼내므로, 제공처가 필드 이름을 바꿔도 원천 테이블은 그대로이고 모델 파일만 고치면 됩니다.
+  - `culture`, `prices`: 하루 한 번 가져옵니다. 문화행사 정보(공연, 전시: 문화 할인 혜택용)와 생필품 농수축산물 가격(할인이 원으로 얼마인지 계산용). 모델 `culture_events_current`, `market_prices_latest`가 가장 최근 스냅샷만 남깁니다.
+  이 네 피드는 API 레코드를 JSON 문자열 `payload` 컬럼에 통째로 둡니다. 모델이 거기서 필드를 꺼내므로, 제공처가 필드 이름을 바꿔도 원천 테이블은 그대로이고 모델 파일만 고치면 됩니다.
 - **Hasta**([streams/](../examples/streaming-lab/streams/)): 피드마다 Kafka에서 Iceberg로 가는 스트림 하나. 오프셋은 Hasta 체크포인트에 있고, 배치마다 배치 ID가 붙은 스냅샷 하나를 만들기 때문에 커밋 직후 죽은 러너가 같은 배치를 두 번 넣지 않습니다.
 - **카탈로그**: `LAB_CATALOG=local`(기본)은 MinIO 위에 Apache REST 카탈로그 fixture를 띄우고, `LAB_CATALOG=r2`는 Cloudflare R2 Data Catalog(대시보드 이름은 "Basin Catalog")를 씁니다. Hasta, Spark, fons가 모두 카탈로그를 `lab`이라 불러서 SQL 파일 하나가 Spark와 DuckDB에서 그대로 돕니다.
 - **Spark**([sql/](../examples/streaming-lab/sql/)): Iceberg 런타임을 넣은 Spark 4.

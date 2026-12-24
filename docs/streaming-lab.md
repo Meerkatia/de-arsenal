@@ -21,7 +21,10 @@ Seoul feeds ───► Redpanda ──► Hasta ──► Iceberg catalog `lab
     the busiest areas, refreshed every 10 minutes. The table to line up with card-benefit
     categories (café, convenience store, cinema ...).
   - `parking`: 시영주차장 실시간 주차대수 (OA-21709): free spaces per public car park.
-  `commerce` and `parking` keep the API record whole in a JSON `payload` column; the models
+  - `culture` and `prices`, polled once a day: 문화행사 정보 (concerts, exhibitions; for
+    culture benefits) and 생필품 농수축산물 가격 (to put a won value on a discount). Models
+    `culture_events_current` and `market_prices_latest` keep the latest snapshot.
+  These four keep the API record whole in a JSON `payload` column; the models
   pick fields out of it, so a field the provider renames changes a model, never a raw table.
 - **Hasta** ([streams/](../examples/streaming-lab/streams/)): one Kafka-to-Iceberg stream a
   feed. Offsets live in Hasta's checkpoint; each batch is one Iceberg snapshot tagged with

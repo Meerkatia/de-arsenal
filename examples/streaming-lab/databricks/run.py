@@ -27,11 +27,20 @@ from pathlib import Path
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
-FEEDS = ("bike", "commerce", "parking")
+FEEDS = ("bike", "commerce", "parking", "culture", "prices")
+RAW = {
+    "bike": "bike_status_raw",
+    "commerce": "commerce_status_raw",
+    "parking": "parking_status_raw",
+    "culture": "culture_events_raw",
+    "prices": "market_prices_raw",
+}
 MODELS = {
     "bike": ("bike_station_5m", "bike_shortage"),
     "commerce": ("commerce_area_10m", "commerce_type_10m"),
     "parking": ("parking_free_5m",),
+    "culture": ("culture_events_current",),
+    "prices": ("market_prices_latest",),
 }
 
 
@@ -106,7 +115,7 @@ def main() -> int:
         report["volume"] = f"/Volumes/{catalog}/seoul/landing"
     elif args.step == "load":
         for feed in feeds:
-            table = f"{catalog}.seoul.{feed}_status_raw"
+            table = f"{catalog}.seoul.{RAW[feed]}"
             warehouse.run(f"CREATE TABLE IF NOT EXISTS {table}")
             rows = warehouse.run(
                 f"COPY INTO {table} FROM '/Volumes/{catalog}/seoul/landing/{feed}/' "
@@ -123,7 +132,7 @@ def main() -> int:
                 report[model] = int(count)
     else:
         for feed in feeds:
-            [[count]] = warehouse.run(f"SELECT count(*) FROM {catalog}.seoul.{feed}_status_raw")
+            [[count]] = warehouse.run(f"SELECT count(*) FROM {catalog}.seoul.{RAW[feed]}")
             report[feed] = int(count)
     print(json.dumps(report))
     return 0

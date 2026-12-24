@@ -60,6 +60,8 @@ FEEDS = {
     "bike": ("seoul.bike_status", "bike_status_raw", None),
     "commerce": ("seoul.commerce_status", "commerce_status_raw", "commerce_area_10m"),
     "parking": ("seoul.parking_status", "parking_status_raw", "parking_free_5m"),
+    "culture": ("seoul.culture_events", "culture_events_raw", None),
+    "prices": ("seoul.market_prices", "market_prices_raw", None),
 }
 
 
