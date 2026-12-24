@@ -17,16 +17,17 @@ Feeds, chosen to sit next to Picca's card benefits (all public data; nothing per
 - `culture` -> topic seoul.culture_events. 서울시 문화행사 정보 (`culturalEventInfo`): concerts,
   exhibitions and festivals, for card benefits on culture. A daily snapshot.
 - `prices` -> topic seoul.market_prices. 생필품 농수축산물 가격 (`ListNecessariesPricesService`):
-  prices of everyday goods by market, to put a won value on a discount. A daily snapshot,
-  capped by --max-rows (the service keeps years of history).
+  prices of everyday goods by market, to put a won value on a discount. A daily snapshot of
+  the newest records: the service keeps years of history (serial SN around 2.25 million in
+  December 2026) and returns the newest first, so --max-rows 5000 covered survey days
+  2026-12-16..21 across 62 markets.
 
 `commerce`, `parking`, `culture` and `prices` carry each API record whole, as a JSON string
-in `payload` (plus area, parking_id or record_id, observed_at_ms and feed). Their service and
-field names were read from the providers' pages and third-party code, not from a live
-response (the cloud cannot reach data.seoul.go.kr), so the raw tables keep the record as
-sent and the SQL models pick fields out of it: a renamed field changes a model, never the
-raw table. Run `--probe` first: it prints the API's error code if a service name is wrong
-(fix COMMERCE_API, PARKING_API, CULTURE_API or PRICES_API).
+in `payload` (plus area, parking_id or record_id, observed_at_ms and feed). The raw tables
+keep the record as sent and the SQL models pick fields out of it: a renamed field changes a
+model, never the raw table. Service and field names were checked against live responses on
+2026-12-24 (`--probe`), and the mocks follow those shapes; `--probe` prints the API's error
+code if a service name stops working.
 
 - The portal states 1,000 calls a day for its real-time subway API and no number we could
   find for other services; check the limit shown for your key. Until it is known, the
@@ -205,7 +206,8 @@ def commerce(key: str, areas: list[str]) -> Iterator[dict[str, Any]]:
         if not rows:
             raise RuntimeError(f"Seoul citydata_cmrcl, area {area!r}: {_seoul_error(body)}")
         for row in rows:
-            yield {"area": area, "payload": _payload(row)}
+            record = {k: v for k, v in row.items() if k not in ("RESULT", "list_total_count")}
+            yield {"area": area, "payload": _payload(record)}
 
 
 def parking(key: str) -> Iterator[dict[str, Any]]:
@@ -256,6 +258,8 @@ class MockList:
         for i in range(1, 41):
             if self.feed == "culture":
                 row = {
+                    "HMPG_ADDR": f"https://culture.seoul.go.kr/?cultcode={i}",
+                    "PLACE": "Mock hall",
                     "TITLE": f"Mock event {i}",
                     "CODENAME": self.rng.choice(["전시/미술", "클래식", "축제-문화/예술"]),
                     "GUNAME": self.rng.choice(["종로구", "강남구", "마포구"]),
@@ -266,23 +270,31 @@ class MockList:
                 identity = row["TITLE"]
             else:
                 row = {
-                    "M_NAME": f"Mock market {i % 5}",
-                    "A_NAME": self.rng.choice(["쌀", "배추", "달걀", "우유"]),
-                    "A_UNIT": "1개",
-                    "A_PRICE": str(self.rng.randint(1, 50) * 100),
-                    "P_YEAR_MONTH": "2027-01",
+                    "SN": float(2_252_000 + i),  # a float in the live response
+                    "MRKT_MART_NM": f"Mock market {i % 5}",
+                    "MRKT_TYPE_SE_NM": self.rng.choice(["전통시장", "대형마트"]),
+                    "SGG_NM": self.rng.choice(["송파구", "마포구"]),
+                    "ITEM_NAME": self.rng.choice(["쌀 20kg 1포", "배추 1포기", "달걀 30개"]),
+                    "UNIT": "1개",
+                    "PRC": str(self.rng.randint(1, 50) * 100),  # text in the live response
+                    "CHCK_YMD": "2026-12-21",
+                    "YM": "2026-12",
                 }
-                identity = f"{row['M_NAME']}|{row['A_NAME']}|{i}"
+                identity = str(row["SN"])
             record_id = hashlib.sha1(identity.encode()).hexdigest()[:16]  # noqa: S324 - an id
             out.append({"record_id": record_id, "payload": _payload(row)})
         return out
 
 
 class MockCommerce:
-    """Areas with card payments per business type; field names as on the provider page."""
+    """Areas with card payments per business type, shaped like a live response (2026-12-24)."""
 
-    LEVELS = ("한가한", "보통", "바쁜", "분주한")
-    TYPES = {"음식": ("한식", "카페"), "유통": ("편의점", "마트"), "여가": ("영화", "숙박")}
+    LEVELS = ("한산한", "보통", "바쁜", "분주한")
+    TYPES = {
+        "음식·음료": ("한식", "카페"),
+        "유통": ("편의점", "마트"),
+        "여가·오락": ("영화", "숙박"),
+    }
 
     def __init__(self, areas: list[str], seed: int) -> None:
         self.rng = random.Random(seed)
@@ -295,42 +307,48 @@ class MockCommerce:
                 {
                     "RSB_LRG_CTGR": big,
                     "RSB_MID_CTGR": mid,
-                    "RSB_SH_PAYMENT_CNT": str(self.rng.randint(0, 400)),
-                    "RSB_SH_PAYMENT_AMT_MAX": str(self.rng.randint(0, 9) * 1_000_000),
+                    "RSB_SH_PAYMENT_CNT": self.rng.randint(0, 400),  # a JSON number
+                    "RSB_MCT_CNT": self.rng.randint(10, 500),
+                    "RSB_PAYMENT_LVL": self.rng.choice(self.LEVELS),
                 }
                 for big, mids in self.TYPES.items()
                 for mid in mids
             ]
             row = {
+                "AREA_CD": f"POI-{area}",
                 "AREA_NM": area,
-                "AREA_CMRCL_LVL": self.rng.choice(self.LEVELS),
-                "AREA_SH_PAYMENT_CNT": str(sum(int(r["RSB_SH_PAYMENT_CNT"]) for r in rsb)),
-                "CMRCL_RSB": rsb,
+                "LIVE_CMRCL_STTS": {
+                    "AREA_CMRCL_LVL": self.rng.choice(self.LEVELS),
+                    "AREA_SH_PAYMENT_CNT": str(sum(r["RSB_SH_PAYMENT_CNT"] for r in rsb)),
+                    "CMRCL_TIME": "20261224 2310",
+                    "CMRCL_RSB": rsb,
+                },
             }
             out.append({"area": area, "payload": _payload(row)})
         return out
 
 
 class MockParking:
-    """Car parks whose parked cars drift; field names as on the provider page."""
+    """Car parks whose parked cars drift, shaped like a live response (2026-12-24)."""
 
     def __init__(self, count: int, seed: int) -> None:
         self.rng = random.Random(seed)
         self.parks = []
         for i in range(1, count + 1):
             total = self.rng.choice([30, 60, 120, 300])
-            self.parks.append([f"PK-{i}", total, self.rng.randint(0, total)])
+            self.parks.append([f"PK-{i}", total, self.rng.randint(0, total), i % 10 != 0])
 
     def poll(self) -> list[dict[str, Any]]:
         out = []
         for park in self.parks:
-            code, total, parked = park
+            code, total, parked, live = park
             park[2] = parked = max(0, min(total, parked + self.rng.randint(-8, 8)))
             row = {
                 "PKLT_CD": code,
                 "PKLT_NM": f"Mock car park {code}",
-                "TPKCT": str(total),
-                "NOW_PRK_VHCL_CNT": str(parked),
+                "TPKCT": float(total),  # decimals in the live response: 1260.0
+                "NOW_PRK_VHCL_CNT": float(parked) if live else 0.0,
+                "PRK_STTS_YN": "1" if live else "0",  # only "1" has a live count
             }
             out.append({"parking_id": code, "payload": _payload(row)})
         return out
@@ -409,11 +427,9 @@ def main() -> int:
         "commerce": lambda: commerce(key, areas),
         "parking": lambda: parking(key),
         "culture": lambda: seoul_list(
-            CULTURE_API, key, ("TITLE", "STRTDATE", "PLACE"), args.max_rows
+            CULTURE_API, key, ("TITLE", "STRTDATE", "PLACE", "HMPG_ADDR"), args.max_rows
         ),
-        "prices": lambda: seoul_list(
-            PRICES_API, key, ("P_SEQ", "M_SEQ", "A_SEQ", "P_YEAR_MONTH"), args.max_rows
-        ),
+        "prices": lambda: seoul_list(PRICES_API, key, ("SN",), args.max_rows),
     }[args.feed]
     if args.probe:
         # Check a service name and its fields before streaming: public data, so the record

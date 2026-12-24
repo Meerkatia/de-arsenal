@@ -1,6 +1,6 @@
 -- Culture events in the latest daily snapshot: what a culture card benefit could apply to.
--- Spark SQL on the raw API record (TITLE, CODENAME, GUNAME, IS_FREE, STRTDATE, END_DATE as
--- named on the provider page).
+-- Spark SQL on the raw API record (TITLE, CODENAME, GUNAME, IS_FREE, STRTDATE, END_DATE, as
+-- in a live response on 2026-12-24).
 CREATE OR REPLACE TABLE lab.seoul.culture_events_current USING iceberg AS
 SELECT
   record_id,

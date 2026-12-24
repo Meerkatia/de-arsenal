@@ -68,7 +68,7 @@ Result in a 4 vCPU cloud container, 2026-12-24 (images already pulled):
  "bike_shortage_rows_spark": 94, "bike_shortage_rows_duckdb": 94, "bike_shortage_same": true, "ok": true}
 ```
 
-`./lab.sh all` took 2 min 12 s with three feeds (57 s with the bike feed alone). Idle memory: Spark 570 MB, catalog 215 MB, Redpanda 150 MB, MinIO
+`./lab.sh all` took 3 min 26 s with all five feeds (57 s with the bike feed alone). Idle memory: Spark 570 MB, catalog 215 MB, Redpanda 150 MB, MinIO
 75 MB; `./lab.sh transform` starts a second Spark driver (1 GB cap) while it runs. Every image
 has an `arm64` build, so the lab runs on an ARM server (Oracle Ampere) as well as on x86.
 
@@ -86,9 +86,9 @@ export SEOUL_API_KEY=...                      # data.seoul.go.kr, 일반 인증�
 ./lab.sh stream bike 1000000                  # or run Hasta under a supervisor
 ```
 
-The commerce and parking service names (`citydata_cmrcl`, `GetParkingInfo`) and their field
-names come from the providers' pages, not from a live response: run `--probe` first and fix
-`COMMERCE_API`, `PARKING_API` or the model files if they differ. The portal states 1,000
+Service and field names were checked against live responses on 2026-12-24 (`--probe`), and
+the mock feeds follow those shapes; if a service name stops working, `--probe` prints the
+API's error code. The portal states 1,000
 calls a day for its real-time subway API and no number we could find for these services:
 check the limit shown for your key. Until it is known, the default intervals (`--interval`
 changes them) keep all three feeds under 1,000 a day together (bike 600 s, commerce 1,800 s for
