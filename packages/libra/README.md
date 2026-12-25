@@ -172,6 +172,8 @@ What it does not do:
   publishes. A write in the moment between is overwritten, as with the plain statement.
 - `LOCATION` is refused, because the audit table would write over the same files.
 - Databricks and Snowflake are not supported as publish engines yet.
+- `[spark]` installs `pyspark-client`. It is the same Python module as the full `pyspark`, so
+  keep the two in separate environments.
 
 ## HTML report
 
@@ -199,7 +201,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the base branch's version of the SQL file
-      - uses: Meerkatia/de-arsenal@v1.7.0
+      - uses: Meerkatia/de-arsenal@v1.8.0
         with:
           sql: models/orders.sql # compared with origin/<base branch>
           key: o_orderkey
