@@ -82,6 +82,13 @@ class SnapshotDuckDB(DuckDBWriter):
         new = f"SELECT * FROM {table}__at_{end} EXCEPT ALL SELECT * FROM {table}__at_{start}"
         return [r[0] for r in super().rows(f"SELECT DISTINCT {window} FROM ({new})")]
 
+    def hold(self, name: str, sql: str) -> None:
+        super().rows(self._translate(f"CREATE OR REPLACE TEMP TABLE {name} AS {sql}"))
+
+    def release(self) -> None:
+        for name in ("libra_held_before", "libra_held_after"):
+            super().rows(f"DROP TABLE IF EXISTS {name}")
+
 
 class Lab:
     def __init__(self, root: Path) -> None:
@@ -474,3 +481,28 @@ def test_spark_reads_only_the_appended_rows() -> None:
     assert ("option", "start-snapshot-id", "1") in spark.calls
     assert ("option", "end-snapshot-id", "2") in spark.calls
     assert ("load", "lab.s.raw") in spark.calls
+
+
+class FakeSession:
+    def __init__(self) -> None:
+        self.ran: list[str] = []
+
+    def sql(self, statement: str) -> Any:
+        self.ran.append(statement)
+        return self
+
+    def collect(self) -> list[tuple[int]]:
+        return []
+
+
+def test_spark_keeps_the_compared_rows_only_until_they_are_released() -> None:
+    spark = FakeSession()
+    writer = SparkWriter(None, spark)
+    writer.hold("x", "SELECT 1")
+    writer.release()
+    writer.release()
+    assert spark.ran == [
+        "CACHE TABLE x OPTIONS ('storageLevel' 'MEMORY_AND_DISK') AS SELECT 1",
+        "UNCACHE TABLE IF EXISTS x",
+        "DROP VIEW IF EXISTS x",
+    ]

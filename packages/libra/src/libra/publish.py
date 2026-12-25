@@ -49,6 +49,7 @@ from libra.incremental import (
     Plan,
     Published,
     Slice,
+    SnapshotWriter,
     Source,
     check_source,
     fingerprint,
@@ -427,6 +428,12 @@ def _build(writer: Writer, model: Model, outcome: Outcome, plan: Plan | None) ->
     return None
 
 
+def _release(writer: Writer) -> None:
+    if isinstance(writer, SnapshotWriter):
+        with suppress(ArsenalError):
+            writer.release()
+
+
 def _merge(writer: Writer, model: Model, source: Source, plan: Plan) -> str:
     columns = [c.name for c in writer.columns(_all(model.table))]
     return merge_statement(
@@ -458,6 +465,7 @@ def publish_model(
                 return outcome
         part = _build(writer, model, outcome, plan)
         reasons = _check(writer, model, outcome, part)
+        _release(writer)  # before the MERGE, or Spark would refresh what is held after it
         outcome.reasons = [r for r in reasons if not _accepted(r, [*accept, *model.spec.accept])]
         if outcome.reasons:
             outcome.status = "blocked"
@@ -475,6 +483,7 @@ def publish_model(
     except ArsenalError as e:
         outcome.reasons = [str(e)]
     finally:
+        _release(writer)
         outcome.seconds = round(time.monotonic() - started, 1)
         if outcome.status not in ("blocked", "unchanged"):
             with suppress(ArsenalError):  # the next run drops it first

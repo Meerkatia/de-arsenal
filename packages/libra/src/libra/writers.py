@@ -82,6 +82,7 @@ class SparkWriter:
                 # The remote may carry a token; the client's message is not repeated.
                 raise FatalError(f"cannot connect to Spark: {type(e).__name__}") from e
         self._spark = session
+        self._held: list[str] = []
 
     def rows(self, sql: str) -> list[tuple[Any, ...]]:
         try:
@@ -134,6 +135,17 @@ class SparkWriter:
         except Exception as e:
             raise wrap_error(e) from e
         return [None if row[0] is None else int(row[0]) for row in found]
+
+    def hold(self, name: str, sql: str) -> None:
+        self._held.append(name)
+        self.execute(f"CACHE TABLE {name} OPTIONS ('storageLevel' 'MEMORY_AND_DISK') AS {sql}")
+
+    def release(self) -> None:
+        while self._held:
+            name = self._held.pop()
+            # The view belongs to this session, but its cached rows are the whole server's.
+            self.execute(f"UNCACHE TABLE IF EXISTS {name}")
+            self.execute(f"DROP VIEW IF EXISTS {name}")
 
     def drop(self, table: str) -> None:
         try:

@@ -76,6 +76,14 @@ class SnapshotWriter(Protocol):
         """Start of every window that rows appended after ``start``, up to ``end``, fall in."""
         ...
 
+    def hold(self, name: str, sql: str) -> None:
+        """Keep a small result in the engine under ``name``, so that it is read once."""
+        ...
+
+    def release(self) -> None:
+        """Forget every held result. Nothing held is fine."""
+        ...
+
 
 @dataclass(frozen=True)
 class Range:
@@ -467,6 +475,10 @@ def make_plan(
 # -- Checking and merging the rebuilt windows ----------------------------------------------
 
 
+HELD_BEFORE = "libra_held_before"
+HELD_AFTER = "libra_held_after"
+
+
 @dataclass(frozen=True)
 class Slice:
     """The rebuilt windows with a few before them, as they are and as they would become.
@@ -488,16 +500,19 @@ def slice_views(
     newest = max(r.start for r in ranges)
     outside = f"{column} < {newest} AND NOT {inside}"
     [(anchor,)] = writer.rows(f"SELECT max({column}) FROM {table} WHERE {outside}")
-    if anchor is None:
-        return Slice(f"SELECT * FROM {table} WHERE {inside}", f"SELECT * FROM {audit}", 0)
-    oldest = int(anchor) - _CONTEXT_WINDOWS * spec.width
-    near = f"{column} > {oldest} AND {column} <= {int(anchor)} AND NOT {inside}"
-    [(context,)] = writer.rows(f"SELECT count(*) FROM {table} WHERE {near}")
-    return Slice(
-        f"SELECT * FROM {table} WHERE {inside} OR ({near})",
-        f"SELECT * FROM {audit} UNION ALL SELECT * FROM {table} WHERE {near}",
-        int(context),
-    )
+    before, after = f"SELECT * FROM {table} WHERE {inside}", f"SELECT * FROM {audit}"
+    near = "1 = 0"
+    if anchor is not None:
+        oldest = int(anchor) - _CONTEXT_WINDOWS * spec.width
+        near = f"{column} > {oldest} AND {column} <= {int(anchor)} AND NOT {inside}"
+        before = f"{before} OR ({near})"
+        after = f"{after} UNION ALL SELECT * FROM {table} WHERE {near}"
+    # The comparison runs several queries. On object storage each one pays again for opening
+    # the same few files, which took longer than building the windows.
+    writer.hold(HELD_BEFORE, before)
+    writer.hold(HELD_AFTER, after)
+    [(context,)] = writer.rows(f"SELECT count(*) FROM {HELD_BEFORE} WHERE {near}")
+    return Slice(f"SELECT * FROM {HELD_BEFORE}", f"SELECT * FROM {HELD_AFTER}", int(context))
 
 
 def check_source(columns: Sequence[tuple[str, str]], source: Source) -> None:

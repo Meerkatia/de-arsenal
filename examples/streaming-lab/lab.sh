@@ -11,6 +11,7 @@
 #                                  #   data), checked before they replace their tables (libra publish)
 #   ./lab.sh check                 # check.py: exactly once per feed, Spark == DuckDB; and the
 #                                  #   incremental tables equal a full build
+#   ./lab.sh incremental-check     # libra incremental models on made-up data in a scratch namespace
 #   ./lab.sh lag [FEED]            # messages per partition not loaded yet, through fons (0.8.0)
 #   ./lab.sh libra                 # Libra: changing the shortage threshold, on Spark and in fons
 #   ./lab.sh sql "<query>"         # fons sql against the lab (sources lab and spark)
@@ -249,6 +250,11 @@ cmd_check() {
   cmd_transform --verify   # the incremental tables equal a full build
 }
 
+cmd_incremental_check() {
+  uv run --project "$REPO" --with "pyspark-client==$SPARK_CLIENT_VERSION" \
+    python "$LAB/incremental_check.py" "$@"
+}
+
 # How far each partition of a raw table is behind its topic. Hasta's offsets are not in a
 # consumer group, but it writes them into the table.
 cmd_lag() {
@@ -323,6 +329,7 @@ case "${1:-}" in
   transform) shift; cmd_transform "$@" ;;
   check) cmd_check ;;
   lag) shift; cmd_lag "$@" ;;
+  incremental-check) shift; cmd_incremental_check "$@" ;;
   libra) cmd_libra ;;
   sql) shift; fons_sources; "$FONS" sql "$@" ;;
   export) shift; cmd_export "$@" ;;
@@ -330,5 +337,5 @@ case "${1:-}" in
   all) cmd_all ;;
   down) "${COMPOSE[@]}" down ;;
   clean) "${COMPOSE[@]}" down -v; rm -rf "$LAB_STATE_DIR" ;;
-  *) sed -n '2,26p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
+  *) sed -n '2,27p' "$0" | sed 's/^# \{0,1\}//'; exit 2 ;;
 esac
