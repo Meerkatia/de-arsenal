@@ -25,3 +25,4 @@ models:
   - sql: sql/culture_events_current.sql
     key: [record_id]
   - sql: sql/market_prices_latest.sql
+    key: [record_id]

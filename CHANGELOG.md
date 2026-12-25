@@ -34,6 +34,12 @@ Before 1.0.0, the minor was the breaking axis.
 
 ### Fixed
 
+- **Streaming lab:** the live price feed repeats records across pages (up to 3 copies), and
+  `market_prices_latest` counted each copy. It now keeps one and is checked on `record_id`. The
+  mock feeds repeat records the way the live ones do, and the feed stops if the fields that
+  make a `record_id` are all missing instead of giving every record the same one.
+- **Streaming lab:** `./lab.sh transform` without a feed looked for raw tables in the lab's own
+  Spark container even when `LAB_SPARK_REMOTE` named another server. It now asks that server.
 - **Hasta:** a field missing from the first message of a Kafka batch was dropped from the
   whole batch. Every field of every message is now a column.
 - **Pugio, Hasta:** a REST or dlt page (and a Hasta `rest_poll` response) kept only the fields

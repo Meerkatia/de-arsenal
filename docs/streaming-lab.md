@@ -24,6 +24,9 @@ Seoul feeds ───► Redpanda ──► Hasta ──► Iceberg catalog `lab
   - `culture` and `prices`, polled once a day: 문화행사 정보 (concerts, exhibitions; for
     culture benefits) and 생필품 농수축산물 가격 (to put a won value on a discount). Models
     `culture_events_current` and `market_prices_latest` keep the latest snapshot.
+    The price service orders records by survey day only, so its pages overlap: of 5,000 live
+    records about 3,400 to 3,800 were different ones. The model drops the repeats; records
+    the pages skipped stay missing until a later poll.
   These four keep the API record whole in a JSON `payload` column; the models
   pick fields out of it, so a field the provider renames changes a model, never a raw table.
 - **Hasta** ([streams/](../examples/streaming-lab/streams/)): one Kafka-to-Iceberg stream a
