@@ -11,6 +11,7 @@ import duckdb
 
 from arsenal_core.errors import FatalError
 from libra.engines import Column, DuckDBEngine, Engine, wrap_error
+from libra.incremental import Snapshot, ident
 
 
 class Writer(Engine, Protocol):
@@ -112,6 +113,27 @@ class SparkWriter:
         except Exception:
             return None  # not an Iceberg table
         return str(found[0][0]) if found else None
+
+    def snapshots(self, table: str) -> list[Snapshot]:
+        found = self.rows(f"SELECT snapshot_id, parent_id, operation FROM {table}.snapshots")
+        return [Snapshot(str(i), None if p is None else str(p), str(op)) for i, p, op in found]
+
+    def appended_windows(
+        self, table: str, start: str, end: str, time: str, width: int
+    ) -> list[int | None]:
+        window = f"CAST(floor({ident(time)} / {width}) AS BIGINT) * {width}"
+        try:
+            # Only the DataFrame reader takes a range of snapshots.
+            appended = (
+                self._spark.read.format("iceberg")
+                .option("start-snapshot-id", start)
+                .option("end-snapshot-id", end)
+                .load(table)
+            )
+            found = appended.selectExpr(f"{window} AS w").distinct().collect()
+        except Exception as e:
+            raise wrap_error(e) from e
+        return [None if row[0] is None else int(row[0]) for row in found]
 
     def drop(self, table: str) -> None:
         try:

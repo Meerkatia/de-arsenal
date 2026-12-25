@@ -13,6 +13,17 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Libra:** incremental models. With an `incremental` block, `libra publish` rebuilds only the
+  time windows that rows appended to the Iceberg source since the last run fall in, late rows
+  included, checks them and merges them. It rebuilds everything when it cannot be sure which
+  rows are new, and refuses queries that could mix windows. `--full` forces a full rebuild and
+  `--verify` compares the table with one. Spark with Iceberg only.
+- **Streaming lab:** the four 5- and 10-minute models are incremental and partitioned by day.
+  `./lab.sh check` compares them with a full build, and `./lab.sh lag` shows how many messages a
+  feed has not loaded yet.
+
 ## [1.8.0] - 2026-12-26
 
 ### Added
