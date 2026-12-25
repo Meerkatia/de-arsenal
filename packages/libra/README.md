@@ -218,8 +218,11 @@ they differ. It costs a full build, so run it once a day, not every time.
 
 Measured with Spark 4.0.1 and Iceberg 1.10.1 on one machine with local storage: 19 million source
 rows, four new windows and two late ones of 2,740 keys each. With checks, a full rebuild took
-177 s and an incremental one 10 s, with the same result. On a small table it saves nothing:
-the fixed cost is 3 to 5 s.
+177 s and an incremental one 10 s, with the same result.
+
+How much it saves depends on the size of the source, because every run also pays a fixed cost
+for its checks and the MERGE. On Cloudflare R2 Data Catalog with 950,000 source rows a full
+rebuild took 45 to 48 s and an incremental one 27 to 29 s. On a few thousand rows it saves nothing.
 
 ## HTML report
 
