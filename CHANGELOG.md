@@ -13,8 +13,21 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Hasta:** `on_bad_message: quarantine` on a Kafka source. A message that is not a JSON
+  object, that breaks the contract's types or nullability, or whose event time cannot be read
+  is kept in the DLQ with its offset and the reason, and the stream goes on. Before, one such
+  message stopped the stream at that offset on every run. `fail` stays the default.
+- **Hasta:** `hasta status` asks the Kafka broker how far behind the stream is: records
+  behind per partition and how long the oldest one has waited (`backlog`). A stream that keeps
+  committing but falls behind is now `lagging`, and a quiet topic with nothing waiting is no
+  longer `lagging` because its last commit is old. `--offline` keeps the old behaviour.
+
 ### Fixed
 
+- **Hasta:** a field missing from the first message of a Kafka batch was dropped from the
+  whole batch. Every field of every message is now a column.
 - **Pugio, Hasta:** a REST or dlt page (and a Hasta `rest_poll` response) kept only the fields
   of its first record. A field that first appeared in a later record was dropped for the whole
   page, with no warning. Every field is now loaded, and records without it get null. A DuckDB
