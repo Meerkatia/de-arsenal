@@ -115,7 +115,7 @@ are rebuilt in full. How it works and when it falls back to a full rebuild:
 
 With the lab's mock data it saves nothing, since a few thousand rows are quick to rebuild. On
 19 million bike rows (24 days of 2,740 stations, local catalog) a full rebuild with its checks
-took 177 s and an incremental one 10 s. On R2, with 950,000 real bike rows, it was 45 to 48 s
+took 177 s and an incremental one 10 s. On R2, with about 970,000 real bike rows, it was 45 to 48 s
 against 27 to 29 s.
 
 `./lab.sh incremental-check` tries the ways this can go wrong on made-up data: late rows, changed
