@@ -28,6 +28,14 @@ Before 1.0.0, the minor was the breaking axis.
 
 - **Hasta:** a field missing from the first message of a Kafka batch was dropped from the
   whole batch. Every field of every message is now a column.
+- **Pugio, Hasta:** a REST or dlt page (and a Hasta `rest_poll` response) kept only the fields
+  of its first record. A field that first appeared in a later record was dropped for the whole
+  page, with no warning. Every field is now loaded, and records without it get null. A DuckDB
+  or Postgres table that was created without such a column now stops the run and names the
+  column, as it already did when the first record had it: add the column with `ALTER TABLE`,
+  then run again. Pages loaded before the upgrade are not re-read by themselves.
+- **Pugio:** the DuckDB sink matched columns by position. A page whose fields came in another
+  order could put values in the wrong columns; it now matches them by name.
 
 ## [1.7.0] - 2026-12-25
 
