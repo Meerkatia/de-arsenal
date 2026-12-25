@@ -13,6 +13,17 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Libra:** `libra publish models.yaml` builds each SQL model beside its table, compares the
+  result with the current table and replaces the table only if it passes. By default it blocks
+  on no rows, rows down by more than half, removed or retyped columns, a column gone NULL
+  (in every row or in all new rows), and NULL or duplicate keys. Models that read a blocked one
+  are skipped. Engines: Spark over Spark Connect (`pip install "de-libra[spark]"`; Iceberg
+  tested) and DuckDB. `libra diff` still never writes.
+- **Streaming lab:** `./lab.sh transform` runs the models through `libra publish`, in the Spark
+  Connect server that is already running instead of a second driver.
+
 ## [1.7.0] - 2026-12-25
 
 ### Added
