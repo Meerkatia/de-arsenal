@@ -196,16 +196,39 @@ cmd_stream() {
   uv run --project "$REPO" hasta run "$LAB/streams/$feed.yaml" --max-batches "$batches"
 }
 
-has_raw() {
-  "${COMPOSE[@]}" exec -T spark /opt/spark/bin/spark-sql --silent \
-    -e "DESCRIBE TABLE lab.seoul.$(raw_table "$1")" >/dev/null 2>&1
+# The feeds that have a raw table, asked over Spark Connect: LAB_SPARK_REMOTE may point at a
+# Spark that this compose project does not run.
+feeds_with_raw() {
+  local feed pairs=()
+  for feed in "${FEEDS[@]}"; do pairs+=("$feed=lab.seoul.$(raw_table "$feed")"); done
+  uv run --project "$REPO" --with "pyspark-client==$SPARK_CLIENT_VERSION" python - "${pairs[@]}" <<'PY'
+import os
+import socket
+import sys
+from urllib.parse import urlsplit
+
+from pyspark.sql import SparkSession
+
+remote = os.environ["LAB_SPARK_REMOTE"]
+try:  # the client itself retries for minutes before it says the server is not there
+    at = urlsplit(remote)
+    socket.create_connection((at.hostname, at.port or 15002), timeout=10).close()
+except OSError as exc:
+    sys.exit(f"no Spark Connect server at {at.hostname}:{at.port or 15002} ({exc})")
+spark = SparkSession.builder.remote(remote).getOrCreate()
+for pair in sys.argv[1:]:
+    feed, table = pair.split("=")
+    if spark.catalog.tableExists(table):
+        print(feed)
+PY
 }
 
 cmd_transform() {
-  local feeds=() feed model wanted=()
+  local feeds=() feed model wanted=() found
   while [[ $# -gt 0 && "$1" != --* ]]; do feeds+=("$1"); shift; done
   if [[ ${#feeds[@]} -eq 0 ]]; then
-    for feed in "${FEEDS[@]}"; do if has_raw "$feed"; then feeds+=("$feed"); fi; done
+    found="$(feeds_with_raw)"  # on its own line, so a Spark that is down stops the script
+    for feed in $found; do feeds+=("$feed"); done
   fi
   [[ ${#feeds[@]} -gt 0 ]] || { echo "no raw table yet: run ./lab.sh stream FEED first" >&2; exit 2; }
   for feed in "${feeds[@]}"; do
