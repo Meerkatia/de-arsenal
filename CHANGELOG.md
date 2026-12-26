@@ -8,10 +8,12 @@ commands, options, spec fields, exit codes, storage formats and state files
 change incompatibly only in a new major version. Packages marked
 experimental (Pilum, Vigil, Libra) are outside that promise until they say
 otherwise. Every internal dependency is pinned to the current minor
-(`>=1.9,<1.10`), so all packages are installed and upgraded together.
+(`>=1.10,<1.11`), so all packages are installed and upgraded together.
 Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
+
+## [1.10.0] - 2026-12-26
 
 ### Added
 
@@ -26,6 +28,8 @@ Before 1.0.0, the minor was the breaking axis.
   Models that read views, files or tables without snapshots, or use functions such as `now()`,
   are still built each time. `--full` builds everything, and `skip_unchanged: false` turns it
   off for one model.
+- **Streaming lab:** Spark keeps the history of its last 20 queries instead of 1,000, so its
+  memory grows less from one publication to the next.
 
 ## [1.9.0] - 2026-12-26
 
