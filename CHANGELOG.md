@@ -13,6 +13,20 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Libra:** `libra publish --jobs N`, or `jobs: N` in the spec, publishes models that share no
+  table at the same time (Spark only, 1 by default). Models that touch the same table keep
+  their listed order.
+
+### Changed
+
+- **Libra:** on Spark with Iceberg, `libra publish` leaves a model alone when nothing it reads has
+  changed since its last publication, and reports `UNCHANGED`. Before, only incremental models did.
+  Models that read views, files or tables without snapshots, or use functions such as `now()`,
+  are still built each time. `--full` builds everything, and `skip_unchanged: false` turns it
+  off for one model.
+
 ## [1.9.0] - 2026-12-26
 
 ### Added
