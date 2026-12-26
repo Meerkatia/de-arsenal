@@ -204,8 +204,22 @@ and 3 GB, and 120 ms added to each request to storage to act like a remote one:
 | the same, `--jobs 4` | 69 s | 1.7 GB |
 | `--full`, `--jobs 3` | 109 s | 1.8 GB |
 
+The same seven models against tables on Cloudflare R2, each timed once, on a server that was also
+loading its streams:
+
+| | time |
+|---|---|
+| first run, all seven built, `--jobs 1` | 259 s |
+| new rows for three models, `--jobs 1` | 107 s |
+| new rows for the same three, `--jobs 2` | 77 s |
+| nothing new, `--jobs 2` | 14 s |
+
 Most of a small model's time is waiting for storage, which is why more jobs than CPUs still help
 a little. Full rebuilds of large tables need the memory of all that run together, so start with 2.
+
+A Spark server that stays up also keeps a history of the queries it ran, 1,000 by default, even
+with its web page off. Each publication adds dozens, so its memory use climbs until the history is
+full. `spark.sql.ui.retainedExecutions 20` keeps it short.
 
 ### Rebuild only what changed
 
@@ -281,7 +295,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the base branch's version of the SQL file
-      - uses: Meerkatia/de-arsenal@v1.9.0
+      - uses: Meerkatia/de-arsenal@v1.10.0
         with:
           sql: models/orders.sql # compared with origin/<base branch>
           key: o_orderkey
