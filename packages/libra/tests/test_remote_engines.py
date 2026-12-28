@@ -8,8 +8,8 @@ import pytest
 import sqlglot
 
 from arsenal_core.errors import FatalError
-from libra.compare import Builder, Query
-from libra.engines import Column, PrestoEngine, RedshiftEngine, TrinoEngine, connect
+from libra.compare import Builder, Query, run
+from libra.engines import Column, DuckDBEngine, PrestoEngine, RedshiftEngine, TrinoEngine, connect
 
 
 class Cursor:
@@ -129,3 +129,45 @@ def test_comparison_sql_parses_in_each_dialect(dialect: str) -> None:
         else:
             assert "APPROX_DISTINCT(" in sql or "distinct_" not in sql
         assert len(sqlglot.parse(sql, read=dialect)) == 1
+
+
+class RedshiftLimits(DuckDBEngine):
+    """DuckDB answering Redshift's SQL, with Redshift's limit on approximate distinct counts."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.dialect = "redshift"
+
+    def rows(self, sql: str) -> list[tuple[Any, ...]]:
+        if sql.count("APPROXIMATE COUNT(DISTINCT") > 3:
+            raise FatalError("warehouse error: APPROXIMATE COUNT(DISTINCT) cannot exceed 3")
+        return super().rows(sql.replace("APPROXIMATE COUNT(DISTINCT", "COUNT(DISTINCT"))
+
+
+@pytest.mark.parametrize("width", [1, 3, 4, 7, 9])
+@pytest.mark.parametrize("key", [[], ["c0"]])
+def test_redshift_counts_distinct_values_of_any_number_of_columns(
+    width: int, key: list[str]
+) -> None:
+    # Column i has i + 2 distinct values, except the key; the last column is not counted.
+    cells = ["i AS c0", *(f"i % {i + 2} AS c{i}" for i in range(1, width)), "[i] AS nested"]
+    sql = f"SELECT {', '.join(cells)} FROM range(100) t(i)"
+    engine = RedshiftLimits()
+    report = run(engine, Query(sql), Query(sql + " WHERE i < 50"), key, ("old", "new"))
+    engine.close()
+    for side, rows in ((report.before, 100), (report.after, 50)):
+        assert side.rows == rows
+        assert "distinct_approx" not in side.columns.pop("nested")
+        found = [stats["distinct_approx"] for stats in side.columns.values()]
+        assert found == [rows, *(i + 2 for i in range(1, width))]
+        assert side.columns["c0"]["max"] == rows - 1
+        assert (side.null_keys, side.duplicate_keys) == (0, 0)
+
+
+def test_only_redshift_splits_the_profile() -> None:
+    columns = [Column(f"c{i}", "integer") for i in range(10)]
+    query = Query("SELECT 1", None)
+    assert len(Builder("redshift", query, query).distinct_batches(columns)) == 4
+    for dialect in ("duckdb", "sqlite", "databricks", "snowflake", "trino", "presto"):
+        assert len(Builder(dialect, query, query).distinct_batches(columns)) == 1
+        assert len(Builder(dialect, query, query).distinct_batches([])) == 1
