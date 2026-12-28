@@ -5,7 +5,7 @@
     SEOUL_API_KEY=... ./lab.sh feed commerce --areas 강남역,홍대 관광특구,명동 관광특구
     SEOUL_API_KEY=... ./lab.sh feed parking --probe   # one call, no Kafka: check the fields
 
-Feeds, chosen to sit next to Picca's card benefits (all public data; nothing personal):
+Feeds (all public data; nothing personal):
 
 - `bike` -> topic seoul.bike_status. Every 따릉이 station once a poll: station_id,
   station_name, racks, bikes, lat, lon, observed_at_ms, feed.

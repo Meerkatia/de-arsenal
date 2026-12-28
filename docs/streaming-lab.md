@@ -77,7 +77,7 @@ Result in a 4 vCPU cloud container, 2026-12-24 (images already pulled):
 
 `./lab.sh all` took 3 min 26 s with all five feeds (57 s with the bike feed alone). Idle memory: Spark 570 MB, catalog 215 MB, Redpanda 150 MB, MinIO
 75 MB. `./lab.sh transform` runs in the Spark Connect server that is already up. Every image
-has an `arm64` build, so the lab runs on an ARM server (Oracle Ampere) as well as on x86.
+has an `arm64` build, so the lab runs on an ARM server as well as on x86.
 
 The first version of `bike_station_5m.sql` used `sum(bikes)` and the check failed: DuckDB sums
 BIGINT into HUGEINT, which comes back as DOUBLE, while Spark keeps BIGINT. The file now casts
@@ -186,8 +186,8 @@ Export finished days: COPY INTO skips a file it has loaded, even if it was re-se
 rows. To replace a day, export it again and run `./lab.sh databricks load --day 2026-12-24`,
 which deletes that day's rows and loads its files with COPY INTO's force option.
 
-Run on a Free Edition workspace on 2026-12-24 from the Oracle server, reading the real R2
-tables (a partial first day): 32,844 bike, 24 commerce, 610 parking, 10,000 culture and
+Run on a Free Edition workspace on 2026-12-24, reading tables on R2 (a partial
+first day): 32,844 bike, 24 commerce, 610 parking, 10,000 culture and
 10,000 price rows exported, uploaded and loaded; all seven models built on the serverless
 SQL warehouse; and Libra gave the same report on DuckDB over R2, on Spark and on Databricks
 (shortage threshold 2 → 4: 537 → 799 rows, 262 keys only after, no changed values).
