@@ -13,4 +13,4 @@ data/
 evals/agent_skills/results/
 .lab/
 examples/streaming-lab/jars/
-examples/streaming-lab/.state/
+examples/streaming-lab/.state*/

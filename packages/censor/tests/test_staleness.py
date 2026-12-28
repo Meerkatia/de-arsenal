@@ -60,7 +60,7 @@ def test_output_written_recently_passes(tmp_path: Path) -> None:
 
 
 def test_output_untouched_for_months_warns_without_any_limit_given(tmp_path: Path) -> None:
-    # The picca-lake case: collection stopped on 8/13 and nothing said so.
+    # Collection stopped on 8/13 and nothing said so.
     root = bare_project(tmp_path)
     stopped_on = datetime(2026, 8, 13, tzinfo=UTC)
     _touch(root / "data" / "raw" / "2026-08-13" / "part-0.parquet", stopped_on)
