@@ -13,6 +13,8 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-28
+
 ### Fixed
 
 - **Libra:** `libra diff --source` on Redshift failed with "cannot exceed 3" when a result had
