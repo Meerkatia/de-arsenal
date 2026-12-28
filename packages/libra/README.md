@@ -295,7 +295,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the base branch's version of the SQL file
-      - uses: Meerkatia/de-arsenal@v1.10.0
+      - uses: Meerkatia/de-arsenal@v1.10.1
         with:
           sql: models/orders.sql # compared with origin/<base branch>
           key: o_orderkey

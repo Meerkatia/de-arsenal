@@ -254,7 +254,7 @@ push 때 같은 댓글을 고친다.
 - uses: actions/checkout@v7
   with:
     fetch-depth: 0
-- uses: Meerkatia/de-arsenal@v1.10.0
+- uses: Meerkatia/de-arsenal@v1.10.1
   with:
     sql: models/orders.sql
     key: o_orderkey

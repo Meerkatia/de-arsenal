@@ -1,3 +1,26 @@
+# v1.10.1 패치 릴리스 절차
+
+`libra diff --source`가 Redshift에서 컬럼이 4개 이상인 결과를 비교하지 못하던 문제를 고쳤다. Redshift가 쿼리 하나에
+허용하는 근사 distinct 계산이 3개라서, 컬럼 3개씩 나눠 묻는다. 내역은 [CHANGELOG](../CHANGELOG.md).
+
+**patch인 이유**: 버그 수정만 있고 스펙과 옵션은 그대로다. 교차 핀(`>=1.10,<1.11`)도 바꾸지 않는다.
+
+**올린 뒤 달라 보일 수 있는 것**: Redshift에서는 컬럼이 3개 늘 때마다 앞뒤 SQL이 한 번씩 더 실행된다. 큰 테이블은
+`--where`로 범위를 줄인다. 다른 엔진은 그대로다.
+
+**Claude 플러그인 폴더는 그대로 둔다**: `plugins/de-arsenal/`과 생성본 `skills/de-arsenal/`은 디렉터리 잠금 대상이라
+이번에도 바꾸지 않는다.
+
+1. 이 PR CI green → `main` 머지
+2. `main`에서 검증: 아래 1.0.0 절차의 2번과 같다. 기대값은 "16 packages at v1.10.1", 산출물 32개.
+3. 태그 `v1.10.1` 게시: GitHub 웹 Releases → Draft a new release → 태그 `v1.10.1` 새로 만들기, target `main`
+   → Generate release notes → Publish
+4. 게시 확인: 16개 패키지의 `https://pypi.org/pypi/<name>/1.10.1/json`이 모두 `200`.
+5. 수동 점검 (PyPI에서 설치한 1.10.1로)
+   - [ ] 실제 Redshift에서 컬럼이 4개 이상인 모델로 `libra diff --source`를 돌린다.
+
+---
+
 # v1.10.0 마이너 릴리스 절차
 
 `libra publish`가 지난번 게시 뒤로 읽는 테이블이 그대로인 모델을 건너뛰고(`UNCHANGED`), `--jobs N`으로 같은 테이블을

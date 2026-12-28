@@ -297,7 +297,7 @@ class RedshiftEngine(_DbApiEngine):
     """
 
     dialect = "redshift"
-    verified = False  # driver and read-only session checked on Postgres; no live Redshift yet
+    verified = False  # live Redshift so far only for results of up to 3 columns, 2026-12-28
 
     def __init__(self, args: dict[str, Any], timeout: int, connection: Any = None) -> None:
         if connection is None:

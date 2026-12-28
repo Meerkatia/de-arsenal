@@ -152,6 +152,10 @@ class Report:
         return values
 
 
+# Redshift refuses a query with more APPROXIMATE COUNT(DISTINCT) than this ("cannot exceed 3").
+REDSHIFT_MAX_APPROX_DISTINCT = 3
+
+
 class Builder:
     """Quotes identifiers for one dialect and assembles the comparison SQL."""
 
@@ -185,12 +189,28 @@ class Builder:
     def wrap(self, select: str) -> str:
         return f"{self._ctes}\n{select}"
 
+    def distinct_batches(self, columns: Sequence[Column]) -> list[list[int]]:
+        """Positions of the columns whose distinct values are counted, split into the queries
+        that count them: all in the profile query, except where the engine limits how many."""
+        counted = [i for i, column in enumerate(columns) if not is_complex(column.type)]
+        size = REDSHIFT_MAX_APPROX_DISTINCT if self.dialect == "redshift" else len(counted)
+        if len(counted) <= size:
+            return [counted]
+        return [counted[i : i + size] for i in range(0, len(counted), size)]
+
+    def distincts(self, table: str, columns: Sequence[Column], batch: Sequence[int]) -> str:
+        """The distinct counts of one batch the profile query had no room for."""
+        fields = [f"{self.approx_distinct(self.q(columns[i].name))} AS distinct_{i}" for i in batch]
+        return self.wrap(f"SELECT {', '.join(fields)} FROM {table}")
+
     def profile(self, table: str, columns: Sequence[Column], key: Sequence[str]) -> str:
+        """One row of statistics, with the distinct counts of the first batch only."""
+        first = self.distinct_batches(columns)[0]
         fields = ["COUNT(*) AS n"]
         for i, column in enumerate(columns):
             c = self.q(column.name)
             fields.append(f"COUNT(*) - COUNT({c}) AS null_{i}")
-            if not is_complex(column.type):
+            if i in first:
                 fields.append(f"{self.approx_distinct(c)} AS distinct_{i}")
             if is_numeric(column.type):
                 fields.append(f"SUM({self.double(c)}) AS sum_{i}")
@@ -266,17 +286,26 @@ def _one(engine: Engine, sql: str) -> list[Any]:
     return [plain(v) for v in rows[0]]
 
 
-def _side(row: Sequence[Any], columns: Sequence[Column], has_key: bool) -> Side:
-    values = list(row)
+def _side(
+    engine: Engine, builder: Builder, table: str, columns: Sequence[Column], key: Sequence[str]
+) -> Side:
+    first, *rest = builder.distinct_batches(columns)
+    values = _one(engine, builder.profile(table, columns, key))
+    distinct: dict[int, Any] = {}
+    for batch in rest:
+        counts = _one(engine, builder.distincts(table, columns, batch))
+        distinct.update(zip(batch, counts, strict=True))
     side = Side(rows=int(values.pop(0) or 0))
-    for column in columns:
+    for i, column in enumerate(columns):
         stats: dict[str, Any] = {"type": column.type, "nulls": values.pop(0)}
-        if not is_complex(column.type):
+        if i in first:
             stats["distinct_approx"] = values.pop(0)
+        elif i in distinct:
+            stats["distinct_approx"] = distinct[i]
         if is_numeric(column.type):
             stats.update(sum=values.pop(0), min=values.pop(0), max=values.pop(0))
         side.columns[column.name] = stats
-    if has_key:
+    if key:
         side.null_keys = int(values.pop(0) or 0)
         side.duplicate_keys = int(values.pop(0) or 0)
     return side
@@ -323,15 +352,14 @@ def run(
     for k in key:
         resolve(k, after_cols, "after")
     builder = Builder(engine.dialect, before, after)
-    has_key = bool(key)
     report = Report(
         engine=getattr(engine, "label", engine.dialect),
         verified=engine.verified,
         before_label=labels[0],
         after_label=labels[1],
         key=list(key),
-        before=_side(_one(engine, builder.profile(BEFORE, before_cols, key)), before_cols, has_key),
-        after=_side(_one(engine, builder.profile(AFTER, after_cols, key)), after_cols, has_key),
+        before=_side(engine, builder, BEFORE, before_cols, key),
+        after=_side(engine, builder, AFTER, after_cols, key),
         schema=schema_diff(before_cols, after_cols),
     )
     if not key:

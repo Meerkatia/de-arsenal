@@ -43,7 +43,7 @@ arsenal dataset apply --files 'input/*.csv' --key id \
 | mysql | yes | yes, through DuckDB's mysql extension (not yet verified) | no |
 | sqlite | yes | yes, through DuckDB's sqlite extension (not yet verified) | no |
 | duckdb | no | yes, opened read-only | no |
-| redshift | sink and transfer `from` | yes, **inside Redshift** (psycopg, `BEGIN READ ONLY` session; not yet run on a live cluster) | no |
+| redshift | sink and transfer `from` | yes, **inside Redshift** (psycopg, `BEGIN READ ONLY` session; run on a live cluster for results of up to 3 columns, not yet for wider ones) | no |
 | trino | no | yes, **inside Trino**; Hive, Iceberg and Delta through its catalogs (verified on trinodb/trino) | no |
 | presto | no | yes, **inside Presto**; Hive through its catalogs (verified on prestodb/presto) | no |
 | snowflake | no | yes, **inside Snowflake, through the fons binary** (verified on a live account) | no |
@@ -57,6 +57,10 @@ example `trino://me:${TRINO_PASSWORD}@trino.internal/hive/default`). Drivers are
 `pip install 'de-libra[redshift]'`, `'de-libra[trino]'` or `'de-libra[presto]'`. The Trino
 and Presto Python clients cannot open a read-only transaction, so use a read-only account;
 libra itself only runs the SELECTs it builds around one checked query.
+
+Redshift allows three approximate distinct counts in one query, so libra sends one more query
+per side for every three columns after the first three, and each runs the compared SQL again. On
+large tables, limit it with `--where`.
 
 ```bash
 fons add hive 'trino://me:${TRINO_PASSWORD}@trino.internal/hive/default'

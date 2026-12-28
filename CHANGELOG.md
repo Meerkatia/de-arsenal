@@ -13,6 +13,15 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+## [1.10.1] - 2026-12-28
+
+### Fixed
+
+- **Libra:** `libra diff --source` on Redshift failed with "cannot exceed 3" when a result had
+  four or more columns, because Redshift allows three approximate distinct counts in one query.
+  The counts are now split over several queries, three columns at a time. Each extra query runs
+  the compared SQL again, so on large tables limit it with `--where`. Other engines are unchanged.
+
 ## [1.10.0] - 2026-12-26
 
 ### Added
