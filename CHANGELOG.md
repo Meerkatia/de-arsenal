@@ -13,6 +13,14 @@ Before 1.0.0, the minor was the breaking axis.
 
 ## [Unreleased]
 
+### Added
+
+- **Augur:** `augur grade cases.yaml answers.jsonl` scores values that a model read out of text,
+  such as the amount and the date in a receipt. It compares stored answers with the expected
+  records, says why each wrong case is wrong and which fields differ, and with two or more readers
+  shows how often they are right when they agree. It calls no model. Before, Augur could only
+  score questions turned into SQL.
+
 ## [1.10.1] - 2026-12-28
 
 ### Fixed

@@ -1,0 +1,8 @@
+{"case_id": "cafe", "reader": "model-a", "records": [{"store": "Blue Cup", "percent": 10.0, "monthly_cap": 5000, "channel": "offline"}], "cost_usd": 0.0004}
+{"case_id": "two-stores", "reader": "model-a", "records": [{"store": "Red Books", "percent": 3, "monthly_cap": 10000}, {"store": "Green Mart", "percent": 5, "monthly_cap": 10000}], "cost_usd": 0.0006}
+{"case_id": "no-cap", "reader": "model-a", "records": [{"store": "Corner Bakery", "percent": 7, "monthly_cap": 5000}], "cost_usd": 0.0004}
+{"case_id": "notice", "reader": "model-a", "records": [], "cost_usd": 0.0002}
+{"case_id": "cafe", "reader": "model-b", "records": [{"store": "Blue Cup", "percent": 10, "monthly_cap": 5000}], "cost_usd": 0.0001}
+{"case_id": "two-stores", "reader": "model-b", "records": [{"store": "Green Mart", "percent": 5, "monthly_cap": 10000}], "cost_usd": 0.0001}
+{"case_id": "no-cap", "reader": "model-b", "records": [{"store": "Corner Bakery", "percent": 7, "monthly_cap": 5000}], "cost_usd": 0.0001}
+{"case_id": "notice", "reader": "model-b", "records": null}

@@ -1,4 +1,6 @@
-"""augur CLI — auth / index / ask / eval / report / scorecard. 러너 층: 여기서만 예외를 잡는다."""
+"""augur CLI — auth / index / ask / eval / grade / report / scorecard.
+
+러너 층: 여기서만 예외를 잡는다."""
 
 import json
 import sys
@@ -21,6 +23,9 @@ from augur.catalog import Catalog, build_catalog, staleness
 from augur.evaluate import load_cases, run_eval, summarize
 from augur.gateway import Gateway, gateway_from_env
 from augur.generate import append_trace, ask
+from augur.grade import accuracy, agreement, grade, load_answers, load_spec
+from augur.grade import render as render_grades
+from augur.grade import write as write_grades
 from augur.keys import (
     clear_credential,
     credentials_path,
@@ -69,6 +74,7 @@ app.add_typer(auth_app, name="auth")
 DEFAULT_CATALOG = Path("./data/augur/catalog.json")
 DEFAULT_TRACES = Path("./data/augur/traces.jsonl")
 DEFAULT_EVAL_OUT = Path("./data/augur/eval")
+DEFAULT_GRADE_OUT = Path("./data/augur/grade")
 DEFAULT_AQUILA = Path("./.arsenal/aquila.db")
 
 
@@ -234,6 +240,43 @@ def eval_cmd(
     for mode, n in summary.items():
         typer.echo(f"  {mode:<20} {n:>4}  {n / total:6.1%}")
     typer.echo(f"→ {out / (rid + '.parquet')}")
+
+
+@app.command(name="grade")
+def grade_cmd(
+    cases: Annotated[Path, typer.Argument(help="YAML: required fields and expected records.")],
+    answers: Annotated[
+        list[Path],
+        typer.Argument(help="JSONL: one {case_id, reader, records} per line. Repeatable."),
+    ],
+    out: Annotated[Path, typer.Option("--out")] = DEFAULT_GRADE_OUT,
+    run_id: Annotated[str | None, typer.Option("--run-id")] = None,
+    min_accuracy: Annotated[
+        float | None,
+        typer.Option(
+            "--min-accuracy", min=0, max=1, help="Exit 1 when any reader is below this (0 to 1)."
+        ),
+    ] = None,
+) -> None:
+    """Score values read out of text against the expected ones. Calls no model: it reads
+    answers that were stored before, so it costs nothing to run again."""
+    rid = run_id or time.strftime("%Y%m%dT%H%M%S")
+    try:
+        spec = load_spec(cases)
+        given = load_answers(answers, spec)
+        grades = grade(spec, given)
+        path = write_grades(grades, rid, out)
+    except ArsenalError as e:
+        _fail(e)
+    typer.echo(render_grades(spec, grades, agreement(spec, given)))
+    typer.echo(f"→ {path}")
+    low = {
+        r: a for r, a in accuracy(grades).items() if min_accuracy is not None and a < min_accuracy
+    }
+    for reader, rate in low.items():
+        typer.echo(f"{reader}: {rate:.1%} is below --min-accuracy {min_accuracy:.1%}", err=True)
+    if low:
+        raise typer.Exit(EXIT_FAILURES)
 
 
 @app.command()
