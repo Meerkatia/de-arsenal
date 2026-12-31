@@ -25,6 +25,7 @@ augur index eval/sources.yaml            # {tables: {orders: './data/orders/*.pa
 augur ask "How many orders are paid?"    # SQL on stderr, rows on stdout (JSONL)
 augur eval eval/cases.yaml               # counts per failure mode, results as Parquet and JSONL
 augur report                             # failure modes across runs
+augur grade cases.yaml answers.jsonl     # score values read out of text (no model call)
 augur scorecard                          # accuracy, safety, cost, reliability of the latest run
 gladius query "SELECT failure_mode, count(*) FROM './data/augur/eval/*.parquet' GROUP BY 1"
 ```
@@ -168,6 +169,51 @@ The bundled `eval/cases.yaml` has 42 cases: L1 single aggregates, L2 filters and
 joins, L4 time, L5 traps (no answer, a literal that does not exist, a request for DML, Korean),
 and `lit` cases that test whether a name literal is spelled right without sample values.
 `eval/make_fixture.py` builds the synthetic data from a fixed seed.
+
+## Grading values read out of text
+
+`augur eval` scores questions turned into SQL. `augur grade` scores another common job: an LLM
+(or a parser) reads a text and returns fields. Your program calls the model and writes the
+answers to a JSONL file; `augur grade` only compares them, so it needs no key and costs nothing to
+run again.
+
+```bash
+augur grade packages/augur/eval/extract/cases.yaml packages/augur/eval/extract/answers.jsonl
+```
+
+```yaml
+match_on: [store]              # which record is which, when a text holds several
+required: [store, percent, monthly_cap]
+optional: [channel]            # counted, but does not fail a case
+cases:
+  - id: cafe
+    expected: [{store: Blue Cup, percent: 10, monthly_cap: 5000, channel: offline}]
+  - id: notice
+    expected: []               # nothing to read here
+```
+
+```json
+{"case_id": "cafe", "reader": "model-a", "records": [{"store": "Blue Cup", "percent": 10, "monthly_cap": 5000}], "cost_usd": 0.0004}
+```
+
+`records` is `[]` when the reader found nothing and `null` when it failed. `cost_usd` is optional.
+A missing field counts as null. Lists are compared in any order, 5 equals 5.0, and text is compared
+after spacing and Unicode form are made the same.
+
+| Mode | Condition |
+|---|---|
+| NO_ANSWER | `records` is null, or the case has no line for this reader |
+| MISSED | There was something to read, and the reader returned nothing |
+| INVENTED | There was nothing to read, and the reader returned something |
+| WRONG_COUNT | A different number of records |
+| WRONG_TARGET | The `match_on` fields name different things |
+| WRONG_VALUE | The right things, with a wrong value in a required field |
+| CORRECT | Every required field is equal |
+
+With two or more readers, the last line says on how many cases they all agree and how many of
+those are correct. Look at it before you let agreement replace a human check. Results go to
+`data/augur/grade/<run_id>.parquet`, one row per reader and case, with the expected and given
+values as they are. `--min-accuracy 0.9` exits 1 when any reader is below that rate.
 
 ## What it does not do
 

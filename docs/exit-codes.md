@@ -22,6 +22,7 @@ a person on 1 (the data needs attention) and retry on 2 (the run did not complet
 | `pugio status --max-age-seconds` | the last success is older than the limit |
 | `aquila show` | the dataset is stale or has contract findings |
 | `augur ask` | the generated SQL was rejected or failed to run |
+| `augur grade` | a reader is below `--min-accuracy` |
 | `ballista plan` | the preflight report is not ready |
 | `pilum run` | a record was not delivered |
 | `pilum status` | something needs attention (dead letters, a failed last run) |

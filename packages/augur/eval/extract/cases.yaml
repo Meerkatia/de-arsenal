@@ -1,0 +1,20 @@
+# Made-up store offers for `augur grade`. The answers next to it are written by hand to show
+# each failure mode; no model produced them.
+match_on: [store]
+required: [store, percent, monthly_cap]
+optional: [channel]
+cases:
+  - id: cafe
+    notes: "Blue Cup 10% off in store, up to 5,000 a month."
+    expected: [{store: Blue Cup, percent: 10, monthly_cap: 5000, channel: offline}]
+  - id: two-stores
+    notes: "Green Mart 5% off, Red Books 3% off, 10,000 a month each."
+    expected:
+      - {store: Green Mart, percent: 5, monthly_cap: 10000, channel: null}
+      - {store: Red Books, percent: 3, monthly_cap: 10000, channel: null}
+  - id: no-cap
+    notes: "Corner Bakery 7% off. No monthly limit is written."
+    expected: [{store: Corner Bakery, percent: 7, monthly_cap: null, channel: null}]
+  - id: notice
+    notes: "Our call centre is closed on holidays. Nothing to read."
+    expected: []
