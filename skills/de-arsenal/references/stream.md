@@ -11,6 +11,7 @@ Choose it only when the plain collect guide does not fit:
 |---|---|
 | files or an API pulled once a day or hour | ingest (`arsenal run` on a schedule) |
 | a REST feed with a cursor (`after=`, `next_cursor`) that keeps growing | `rest_poll` here |
+| messages arrive in a Kafka or Redpanda topic | `kafka` here |
 | rows must follow inserts, updates **and deletes** in Postgres | `database_outbox` here |
 
 A table cursor (`updated_at > last`) cannot see hard deletes. If deletes matter,
@@ -57,6 +58,25 @@ ask them to paste the token.
 If the API answers `next: null` when it is caught up rather than finished, set
 `cursor.on_null: last_event_id`. Without it, a null cursor ends the stream for good.
 
+For a Kafka or Redpanda topic, change only the source:
+
+```yaml
+source:
+  type: kafka
+  bootstrap_servers: <the broker's address>
+  topic: orders
+  start: earliest                 # latest reads only messages that arrive from now on
+  on_bad_message: quarantine      # keep an unreadable message aside and go on
+```
+
+Hasta keeps the offsets in its own checkpoint, so they move together with the written
+batch. The default for `on_bad_message` is `fail`, which stops the stream at that message.
+If the broker needs a sign-in, `sasl_username_env` and `sasl_password_env` name the
+environment variables that the person sets.
+
+To write an Apache Iceberg table instead of Parquet files, use a sink of type `iceberg`
+(experimental) as the stream spec reference describes.
+
 ## 2. Run one batch, then a few
 
 ```bash
@@ -91,6 +111,10 @@ runs in the foreground until stopped. `Ctrl-C` or `SIGTERM` finishes the batch
 in flight and commits it. Keep one runner per stream: a second one waits on the
 lease. Hasta does not supervise itself; the operate guide covers keeping a
 process alive.
+
+To see whether it keeps up, run `hasta status orders-stream.yaml`. For a Kafka source it
+also says how many messages are waiting and how long the oldest has waited. With
+`--fail-on-alert` it exits 1 when the stream needs attention, which suits a scheduled check.
 
 ## 4. Start over
 

@@ -34,11 +34,11 @@ Then say what you want:
 | trust | Validation rules, column-change detection, rows set aside |
 | operate | Schedules, failure and staleness alerts |
 | doctor | Errors and wrong numbers, by symptom |
-| stream | Continuous REST feeds and Postgres outbox change capture |
+| stream | Continuous REST feeds, Kafka topics and Postgres outbox change capture |
 | dispatch | Sending changed records to an API or Slack |
 | evaluate | Grading a project or dataset with evidence and fixes |
 | detect | Security detection rules over cloud audit logs |
-| verify | Checking how a SQL change alters the data, inside the warehouse |
+| verify | Checking how a SQL change alters the data, and publishing a model only when its result passes |
 
 ## What Claude asks you first
 
