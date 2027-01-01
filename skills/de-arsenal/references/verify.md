@@ -62,6 +62,31 @@ libra diff models/orders.sql --git origin/main --key order_id --fail-on 'dup_key
 
 Exit 2 is a tool error (unparseable SQL, a missing key column, a warehouse error).
 
+## 4. Publish a model only if its result passes
+
+On DuckDB, or Spark with Iceberg tables, `libra publish` builds each model beside its
+table, compares the two, and replaces the table only when nothing blocks. List the models in
+build order:
+
+```yaml
+name: shop
+engine: {type: duckdb, database: shop.duckdb}
+models:
+  - sql: sql/orders_daily.sql     # one CREATE OR REPLACE TABLE ... AS SELECT ...
+    key: [day, store_id]
+```
+
+```bash
+libra publish models.yaml --check-only    # build beside the table and compare; publish nothing
+libra publish models.yaml
+```
+
+This writes to the person's tables. Show them the `--check-only` result and ask before the
+run without it. By default a model is blocked when its result is empty, lost more than half its
+rows, lost or retyped a column, has a column that went empty, or has an empty or repeated key.
+Exit 1 means a model was blocked and its table was not changed: report the reason, and do not
+add `accept` for a check unless the person says the change is meant.
+
 ## Done when
 
 - `libra diff` ran on the final version of every SQL file you changed, with a key.
