@@ -8,9 +8,9 @@
 
 ### 중간에 멈춘 파이프라인, 멈춘 곳부터 다시 돈다
 
-<img src="docs/assets/terminal/de-arsenal.gif" width="760" alt="실제 Bash 실행: arsenal check로 collect.yaml과 transform.yaml을 검증하고, arsenal run이 파일 1개를 받아 정리된 테이블을 쓰고, fons로 Parquet 결과를 조회해 주문 3건과 매출 159.49를 출력한 뒤, arsenal run을 다시 돌리면 끝난 파일은 건너뛰고(fetched=0 skipped=1) 같은 쿼리가 그대로 주문 3건과 매출 159.49를 내는 장면">
+<img src="docs/assets/kill-rerun.gif" width="860" alt="DE Arsenal 1.10.1 실제 Bash 실행: API 80페이지를 받던 pugio run을 강제로 죽이고, pugio status로 28페이지가 끝난 것을 확인한 뒤, 같은 명령이 그 28페이지를 건너뛰고 나머지 52페이지를 써서 80,000행과 서로 다른 ID 80,000개를 세는 장면">
 
-<sub>실제 Bash 실행 기록입니다. 설정을 검사하고, 파이프라인을 돌리고, 결과를 조회한 뒤 한 번 더 돌립니다. 끝난 파일은 건너뛰고 숫자는 그대로입니다. [녹화 방법](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
+<sub>1.10.1을 실제로 실행한 기록이다. 80페이지 중 28페이지가 끝났을 때 죽이고, 같은 명령으로 나머지 52페이지를 받았다. 80,000행이고 중복 ID는 없다. <code>kill -9</code> 뒤에는 이전 실행의 잠금이 풀릴 때까지 최대 1분을 기다려야 하며, 영상에서는 그 시간을 잘라 냈다. [녹화 방법](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
 
 **중간에 죽여도 이어서 돌고, AI가 고친 SQL까지 발행 전에 확인하는 데이터 파이프라인.**
 
@@ -47,6 +47,8 @@ arsenal query "SELECT * FROM './data/clean/*.parquet' LIMIT 10"
 │     3 │ Carol    │ 01234   │  99.99 │
 └───────┴──────────┴─────────┴────────┘
 ```
+
+<img src="docs/assets/terminal/de-arsenal.gif" width="760" alt="실제 Bash 실행: arsenal check로 설정 두 개를 검사하고, arsenal run으로 정리된 테이블을 쓰고, fons로 주문 3건과 매출 159.49를 확인한 뒤, 다시 돌린 arsenal run이 끝난 파일을 건너뛰고 같은 숫자를 내는 장면">
 
 CI가 변경마다 같은 `init`과 `run`을 실행한다(`tests/e2e/test_recipes.py`).
 
@@ -87,10 +89,9 @@ Codex를 재시작한다. 두 에이전트 모두 다음과 같이 요청할 수
 
 ## 무엇을 해 주나
 
-![API 80페이지를 받다가 kill -9로 죽인 뒤 같은 명령을 다시 실행: 30페이지는 건너뛰고 50페이지를 받아 80,000행, 중복 ID 없음](docs/assets/kill-rerun.gif)
-
 - **언제 죽여도 된다.** 페이지·파일·batch 하나의 쓰기가 끝날 때마다 기록한다. Ctrl-C나
-  `kill -9`로 멈춘 뒤 다시 실행하면 끝난 단위는 건너뛴다. 실제 API와 데이터로 강제 종료를 넣은
+  `kill -9`로 멈춘 뒤 다시 실행하면 끝난 단위는 건너뛴다(`kill -9` 뒤에는 죽은 실행의
+  잠금이 1분 안에 풀린다). 실제 API와 데이터로 강제 종료를 넣은
   실험 4개에서 재실행 결과의 중복·누락 행은 **0**이었다([실데이터로 검증한 것](#실데이터로-검증한-것)).
 - **반영하기 전에 변화를 본다.** `arsenal dataset preview`가 새 데이터로 추가·삭제·수정될 행을
   전후 값과 함께 세고, `apply`는 본 것과 똑같을 때만 게시한다.
@@ -142,12 +143,14 @@ sink별·도구별로 무엇을 보장하고 무엇을 보장하지 않는지는
 
 ## 제품군: AI가 바꾼 코드와 데이터를, 믿기 전에 확인한다
 
-DE Arsenal과 [arche](https://github.com/Meerkatia/arche)는 하나의 생각으로 묶여 있다. **AI가 바꾼
+DE Arsenal, [arche](https://github.com/Meerkatia/arche), [fons](https://github.com/Meerkatia/fons),
+[guardmeerkat](https://github.com/Meerkatia/guardmeerkat)은 하나의 생각으로 묶여 있다. **AI가 바꾼
 코드와 데이터를, 믿기 전에 확인한다.**
 
 | 질문 | 도구 |
 |---|---|
 | 이 코드 변경이 어디까지 닿나? 어느 파일·테이블·컬럼인가? | **arche**: 소스 줄로 근거를 대는 레포 지도, 컬럼 lineage와 변경 영향 |
+| 지금 원본에는 무엇이 들어 있나? | **fons**: 파일과 DB를 SQL로 읽기 전용 조회, 마스킹과 조회 기록 |
 | 그 SQL 변경으로 결과 데이터가 얼마나 달라졌나? | **libra** (`de-libra`): 웨어하우스 안에서 이전·이후 SQL을 둘 다 돌려 결과를 비교 |
 | 확인한 데이터를 안전하게 게시하고 계속 돌릴 수 있나? | **arsenal**: 검토 후 게시하는 데이터셋, 중복 없이 이어서 도는 파이프라인 |
 

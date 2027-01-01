@@ -8,9 +8,9 @@
 
 ### Your pipeline failed halfway. Pick up where it stopped.
 
-<img src="docs/assets/terminal/de-arsenal.gif" width="760" alt="Real Bash session: arsenal check validates collect.yaml and transform.yaml, arsenal run fetches 1 file and writes the clean table, fons queries the Parquet output and prints orders 3 and revenue 159.49, then a second arsenal run skips the finished file (fetched=0 skipped=1) and the same query still prints orders 3 and revenue 159.49">
+<img src="docs/assets/kill-rerun.gif" width="860" alt="Real Bash session with DE Arsenal 1.10.1: pugio run is killed while it loads 80 API pages, pugio status shows 28 pages done, the same command then skips those 28 and writes the other 52, and a query counts 80,000 rows and 80,000 distinct ids">
 
-<sub>A real run, recorded in Bash: check the specs, run the pipeline, query the result, run it again. The finished file is skipped and the numbers stay the same. [How it was recorded](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
+<sub>A real run of 1.10.1: killed with 28 of 80 API pages done, then the same command finishes the other 52. 80,000 rows, no duplicate ids. After <code>kill -9</code> the next run has to wait up to a minute for the old lock to expire; that wait is cut. [How it was recorded](https://github.com/Meerkatia/meerkatia.github.io/tree/main/_demo/terminal)</sub>
 
 **Data pipelines you can kill, rerun, and check before they publish, including the SQL your AI just changed.**
 
@@ -48,6 +48,8 @@ result has three rows, and the zip codes keep their leading zeros:
 │     3 │ Carol    │ 01234   │  99.99 │
 └───────┴──────────┴─────────┴────────┘
 ```
+
+<img src="docs/assets/terminal/de-arsenal.gif" width="760" alt="Real Bash session: arsenal check validates the two specs, arsenal run writes the clean table, fons counts 3 orders and 159.49 in revenue, and a second arsenal run skips the finished file and gives the same numbers">
 
 CI runs the same `init` and `run` on every change (`tests/e2e/test_recipes.py`).
 
@@ -90,10 +92,9 @@ The agent writes the specs, runs them and reports in row counts. Other agents:
 
 ## What it does
 
-![pugio run killed with kill -9 halfway through 80 API pages, then the same command: 30 pages skipped, 50 written, 80,000 rows and 80,000 distinct ids](docs/assets/kill-rerun.gif)
-
 - **Kill it any time.** Each page, file or batch is recorded when its write finishes. Stop a
-  run with Ctrl-C or `kill -9` and run it again: finished units are skipped. In four
+  run with Ctrl-C or `kill -9` and run it again: finished units are skipped (after `kill -9`, the
+  lock of the dead run expires within a minute). In four
   crash-injected experiments on real APIs and data, reruns ended with **0** duplicate or
   missing rows ([Tested on real data](#tested-on-real-data)).
 - **See the change before it lands.** `arsenal dataset preview` counts the rows a new batch
@@ -153,12 +154,14 @@ All of them write ordinary files in the working directory: specs, output and boo
 
 ## Part of a family: check what AI changed before you trust it
 
-DE Arsenal and [arche](https://github.com/Meerkatia/arche) are built around one idea: **check
+DE Arsenal, [arche](https://github.com/Meerkatia/arche), [fons](https://github.com/Meerkatia/fons) and
+[guardmeerkat](https://github.com/Meerkatia/guardmeerkat) are built around one idea: **check
 what AI changed in your code and data before you trust it.**
 
 | Question | Tool |
 |---|---|
 | Where does this code change reach? Which files, tables and columns? | **arche**: a source-backed map of the repository, with column lineage and change impact |
+| What is in the source right now? | **fons**: read-only SQL over files and databases, with masking and an audit log |
 | How much did that SQL change move the result data? | **libra** (`de-libra`): runs the old and new SQL inside your warehouse and compares the results |
 | Is the checked data safe to publish and keep running? | **arsenal**: review-then-publish datasets and pipelines that resume without duplicates |
 
